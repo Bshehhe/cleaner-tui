@@ -10,6 +10,18 @@ from textual.screen import ModalScreen
 from textual.widgets import Header, Footer, Button, Static, DataTable, Input, LoadingIndicator, Switch
 
 
+FILE_FILTERS = {
+    "all": ("Усі файли", None),
+    "photos": ("Фото", {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".heic", ".heif", ".avif", ".svg", ".raw", ".cr2", ".nef", ".arw", ".dng"}),
+    "videos": ("Відео", {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".wmv", ".flv", ".mpg", ".mpeg", ".3gp", ".ts"}),
+    "audio": ("Аудіо", {".mp3", ".wav", ".flac", ".aac", ".ogg", ".opus", ".m4a", ".wma", ".mid", ".midi"}),
+    "documents": ("Документи", {".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".md", ".xls", ".xlsx", ".ods", ".csv", ".ppt", ".pptx", ".odp"}),
+    "archives": ("Архіви", {".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst", ".tgz"}),
+    "installers": ("Інсталятори", {".deb", ".rpm", ".appimage", ".sh", ".run", ".bin", ".exe", ".msi", ".apk", ".jar", ".flatpak"}),
+}
+KNOWN_EXTENSIONS = set().union(*(extensions for _, extensions in FILE_FILTERS.values() if extensions))
+
+
 def format_size(size):
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if size < 1024:
@@ -52,8 +64,8 @@ class CleanerApp(App):
     .mode-row Static { width: 1fr; content-align: left middle; }
     Switch { margin-left: 2; }
     #custom_path { margin-top: 1; }
-    #controls, #delete-controls { height: 3; align: center middle; margin-top: 1; }
-    #controls Button, #delete-controls Button { width: 1fr; margin: 0 1; }
+    #controls, #delete-controls, .filter-row { height: 3; align: center middle; margin-top: 1; }
+    #controls Button, #delete-controls Button, .filter-row Button { width: 1fr; margin: 0 1; }
     #status { height: 2; color: #69d6a8; padding: 0 1; }
     #stats { height: 2; padding: 0 1; }
     #files { height: 1fr; border: round #398b70; margin: 0 1; }
@@ -70,6 +82,7 @@ class CleanerApp(App):
         self.selected = set()
         self.scan_roots = []
         self.select_column = None
+        self.file_filter = 'all'
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -84,6 +97,17 @@ class CleanerApp(App):
             with Horizontal(classes="mode-row"):
                 yield Static("03  Кастомна папка")
                 yield Switch(value=False, id="mode3")
+            yield Static("ТИП ФАЙЛІВ")
+            with Horizontal(classes="filter-row"):
+                yield Button("УСІ", id="filter-all", variant="primary")
+                yield Button("ФОТО", id="filter-photos")
+                yield Button("ВІДЕО", id="filter-videos")
+                yield Button("АУДІО", id="filter-audio")
+            with Horizontal(classes="filter-row"):
+                yield Button("ДОКУМЕНТИ", id="filter-documents")
+                yield Button("АРХІВИ", id="filter-archives")
+                yield Button("ІНСТАЛЯТОРИ", id="filter-installers")
+                yield Button("ІНШЕ", id="filter-other")
             with Horizontal(classes="mode-row"):
                 yield Static("Автопрокрутка таблиці")
                 yield Switch(value=True, id="autoscroll")
@@ -138,6 +162,18 @@ class CleanerApp(App):
             self.confirm_delete(True)
         elif button == "delete-all":
             self.confirm_delete(False)
+        elif button.startswith("filter-"):
+            self.set_file_filter(button.removeprefix("filter-"))
+
+    def set_file_filter(self, filter_id):
+        if self.scanning or self.deleting or (filter_id not in FILE_FILTERS and filter_id != "other"):
+            return
+        self.file_filter = filter_id
+        for name in (*FILE_FILTERS.keys(), "other"):
+            button = self.query_one(f"#filter-{name}", Button)
+            button.variant = "primary" if name == filter_id else "default"
+        label = "Інше" if filter_id == "other" else FILE_FILTERS[filter_id][0]
+        self.set_status(f"Фільтр файлів: {label}")
 
     def action_toggle_current(self):
         if self.scanning or self.deleting:
@@ -212,9 +248,13 @@ class CleanerApp(App):
         self.query_one("#stop").disabled = False
         for name in ("mode1", "mode2", "mode3"):
             self.query_one(f"#{name}", Switch).disabled = True
+        for name in (*FILE_FILTERS.keys(), "other"):
+            self.query_one(f"#filter-{name}", Button).disabled = True
         self.query_one("#loader").display = True
-        self.set_status(f"Сканування: {title}")
-        self.scan_files(paths, title, self.stop_event)
+        filter_id = self.file_filter
+        filter_label = "Інше" if filter_id == "other" else FILE_FILTERS[filter_id][0]
+        self.set_status(f"Сканування: {title} | {filter_label}")
+        self.scan_files(paths, title, self.stop_event, filter_id)
 
     def add_batch(self, rows, count, total_size):
         table = self.query_one("#files", DataTable)
@@ -227,7 +267,7 @@ class CleanerApp(App):
         self.set_status(f"Знайдено файлів: {count}")
 
     @work(thread=True, exclusive=True)
-    def scan_files(self, paths, title, stop_event):
+    def scan_files(self, paths, title, stop_event, filter_id):
         count = total_size = errors = 0
         batch = []
         stopped = False
@@ -278,11 +318,33 @@ class CleanerApp(App):
                     except (OSError, ValueError):
                         errors += 1
                         continue
+                    suffix = path.suffix.lower()
+                    if filter_id == "other":
+                        if suffix in KNOWN_EXTENSIONS:
+                            continue
+                    elif filter_id != "all" and suffix not in FILE_FILTERS[filter_id][1]:
+                        continue
+
                     count += 1
                     total_size += size
-                    category = "Кошик" if "Trash" in path.parts else (
-                        "Системний кеш" if str(path).startswith("/var/") else "Кеш / користувацький файл"
-                    )
+                    if "Trash" in path.parts:
+                        category = "Кошик"
+                    elif str(path).startswith("/var/"):
+                        category = "Системний кеш"
+                    elif suffix in FILE_FILTERS["photos"][1]:
+                        category = "Фото"
+                    elif suffix in FILE_FILTERS["videos"][1]:
+                        category = "Відео"
+                    elif suffix in FILE_FILTERS["audio"][1]:
+                        category = "Аудіо"
+                    elif suffix in FILE_FILTERS["documents"][1]:
+                        category = "Документ"
+                    elif suffix in FILE_FILTERS["archives"][1]:
+                        category = "Архів"
+                    elif suffix in FILE_FILTERS["installers"][1]:
+                        category = "Інсталятор"
+                    else:
+                        category = "Інший файл"
                     batch.append((str(path), size, category))
                     if len(batch) >= 50:
                         self.call_from_thread(self.add_batch, batch.copy(), count, total_size)
@@ -303,6 +365,8 @@ class CleanerApp(App):
         self.query_one("#stop").disabled = True
         for name in ("mode1", "mode2", "mode3"):
             self.query_one(f"#{name}", Switch).disabled = False
+        for name in (*FILE_FILTERS.keys(), "other"):
+            self.query_one(f"#filter-{name}", Button).disabled = False
         status = "СКАНУВАННЯ ЗУПИНЕНО" if stopped else "СКАНУВАННЯ ЗАВЕРШЕНО"
         self.set_status(f"{status} | {title} | Помилок доступу: {errors}")
         self.update_stats()
