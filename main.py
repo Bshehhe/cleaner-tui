@@ -4,6 +4,7 @@ import threading
 from pathlib import Path
 
 from textual import work
+from textual.events import MouseDown
 from textual.app import App, ComposeResult
 from textual.containers import Vertical, Horizontal
 from textual.screen import ModalScreen
@@ -53,7 +54,26 @@ class ConfirmDeleteScreen(ModalScreen[bool]):
         self.dismiss(event.button.id == "confirm")
 
 
+class FileContextMenuScreen(ModalScreen[str | None]):
+    CSS = """
+    FileContextMenuScreen { align: center middle; background: $background 65%; }
+    #file-menu { width: 46; height: auto; padding: 1 2; border: round $primary; background: $surface; }
+    #file-menu Button { width: 1fr; margin: 1 0 0 0; }
+    """
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="file-menu"):
+            yield Static("ДІЇ З ФАЙЛОМ")
+            yield Button("☑  Вибрати / зняти вибір", id="toggle")
+            yield Button("🗑  Видалити цей файл", id="delete", variant="error")
+            yield Button("Закрити", id="cancel")
+
+    def on_button_pressed(self, event: Button.Pressed):
+        self.dismiss(None if event.button.id == "cancel" else event.button.id)
+
+
 class CleanerApp(App):
+    BINDINGS = [("m", "show_context_menu", "Меню файлу")]
     TITLE = "CLEANER TUI"
     SUB_TITLE = "File management utility"
 
@@ -117,7 +137,6 @@ class CleanerApp(App):
                 yield Button("■ STOP", id="stop", variant="error")
                 yield Button("⏻ ВИХІД", id="exit")
             with Horizontal(id="delete-controls"):
-                yield Button("ВИБРАТИ РЯДОК", id="select")
                 yield Button("ВИДАЛИТИ ВИБРАНЕ", id="delete-selected", variant="warning")
                 yield Button("ВИДАЛИТИ ВСЕ", id="delete-all", variant="error")
             yield Static("● ГОТОВИЙ ДО РОБОТИ", id="status")
@@ -156,8 +175,6 @@ class CleanerApp(App):
             if self.stop_event:
                 self.stop_event.set()
             self.exit()
-        elif button == "select":
-            self.action_toggle_current()
         elif button == "delete-selected":
             self.confirm_delete(True)
         elif button == "delete-all":
@@ -174,6 +191,66 @@ class CleanerApp(App):
             button.variant = "primary" if name == filter_id else "default"
         label = "Інше" if filter_id == "other" else FILE_FILTERS[filter_id][0]
         self.set_status(f"Фільтр файлів: {label}")
+
+    def on_mouse_down(self, event: MouseDown):
+        if event.button != 3 or self.scanning or self.deleting:
+            return
+        table = self.query_one("#files", DataTable)
+        if event.widget is not table or table.row_count == 0:
+            return
+        row = table.hover_coordinate.row
+        if 0 <= row < table.row_count:
+            table.move_cursor(row=row)
+            self.open_file_context_menu()
+
+    def action_show_context_menu(self):
+        self.open_file_context_menu()
+
+    def open_file_context_menu(self):
+        if self.scanning or self.deleting:
+            return
+        table = self.query_one("#files", DataTable)
+        if table.cursor_row is None or table.row_count == 0:
+            self.set_status("Спочатку вибери файл у таблиці.")
+            return
+        try:
+            path = str(table.get_row_at(table.cursor_row)[1])
+        except (IndexError, TypeError):
+            return
+        if path not in self.file_sizes:
+            return
+        self.push_screen(
+            FileContextMenuScreen(),
+            lambda action: self.handle_file_context_action(action, path),
+        )
+
+    def handle_file_context_action(self, action, path):
+        if action == "toggle" and path in self.file_sizes:
+            if path in self.selected:
+                self.selected.remove(path)
+                mark = "☐"
+            else:
+                self.selected.add(path)
+                mark = "☑"
+            self.query_one("#files", DataTable).update_cell(path, self.select_column, mark)
+            self.update_stats()
+        elif action == "delete" and path in self.file_sizes:
+            self.confirm_delete_file(path)
+
+    def confirm_delete_file(self, path):
+        size = self.file_sizes.get(path)
+        if size is None:
+            return
+        message = (
+            "Буде видалено один файл:\\n"
+            f"{path}\\n"
+            f"Розмір: {format_size(size)}.\\n\\n"
+            "Операція незворотна. Продовжити?"
+        )
+        self.push_screen(
+            ConfirmDeleteScreen(message),
+            lambda ok: self.begin_delete([path]) if ok else None,
+        )
 
     def action_toggle_current(self):
         if self.scanning or self.deleting:
