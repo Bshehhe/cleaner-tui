@@ -354,6 +354,16 @@ class CleanerApp(App):
                 return
             paths, title = [path], "Кастомне сканування"
 
+        depth_value = self.query_one("#scan-depth", Select).value
+        if depth_value == "custom":
+            raw_depth = self.query_one("#custom-depth", Input).value.strip()
+            if not raw_depth.isdigit() or int(raw_depth) < 1:
+                self.set_status("Вкажи власну глибину: ціле число від 1.")
+                return
+            max_depth = int(raw_depth)
+        else:
+            max_depth = int(depth_value)
+
         self.query_one("#files", DataTable).clear()
         self.file_sizes.clear()
         self.selected.clear()
@@ -365,20 +375,11 @@ class CleanerApp(App):
         self.query_one("#stop").disabled = False
         self.query_one("#scan-mode", Select).disabled = True
         self.query_one("#loader").display = True
+        self.query_one("#scan-depth", Select).disabled = True
+        self.query_one("#custom-depth", Input).disabled = True
         filter_id = self.file_filter
         filter_label = "Інше" if filter_id == "other" else FILE_FILTERS[filter_id][0]
         self.set_status(f"Сканування: {title} | {filter_label}")
-        depth_value = self.query_one("#scan-depth", Select).value
-        if depth_value == "custom":
-            raw_depth = self.query_one("#custom-depth", Input).value.strip()
-            if not raw_depth.isdigit() or int(raw_depth) < 1:
-                self.set_status("Вкажи власну глибину: ціле число від 1.")
-                return
-            max_depth = int(raw_depth)
-        else:
-            max_depth = int(depth_value)
-        self.query_one("#scan-depth", Select).disabled = True
-        self.query_one("#custom-depth", Input).disabled = True
         self.scan_files(paths, title, self.stop_event, filter_id, max_depth)
 
     def add_batch(self, rows, count, total_size):
