@@ -124,6 +124,7 @@ class CleanerApp(App):
             with Horizontal(id="controls"):
                 yield Button("▶ START", id="start", variant="success")
                 yield Button("■ STOP", id="stop", variant="error")
+                yield Button("⏻ ВИХІД", id="exit", variant="default")
 
             yield Static("● ГОТОВИЙ ДО РОБОТИ", id="status")
             yield LoadingIndicator(id="loader")
@@ -165,6 +166,11 @@ class CleanerApp(App):
             if self.stop_event:
                 self.stop_event.set()
                 self.set_status("Зупиняю сканування...")
+
+        elif event.button.id == "exit":
+            if self.stop_event:
+                self.stop_event.set()
+            self.exit()
 
     def set_status(self, message):
         self.query_one("#status", Static).update(message)
