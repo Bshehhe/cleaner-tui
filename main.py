@@ -242,9 +242,9 @@ class CleanerApp(App):
         if size is None:
             return
         message = (
-            "Буде видалено один файл:\\n"
-            f"{path}\\n"
-            f"Розмір: {format_size(size)}.\\n\\n"
+            "Буде видалено один файл:\n"
+            f"{path}\n"
+            f"Розмір: {format_size(size)}.\n\n"
             "Операція незворотна. Продовжити?"
         )
         self.push_screen(
