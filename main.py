@@ -22,7 +22,7 @@ def format_size(size):
 
 class CleanerApp(App):
     TITLE = "CLEANER TUI"
-    SUB_TITLE = "File management utility"
+    SUB_TITLE = "Version 1.0 | File management utility"
 
     CSS = """
     Screen {
@@ -98,7 +98,7 @@ class CleanerApp(App):
         yield Header()
 
         with Vertical(id="top"):
-            yield Static("CLEANER TUI  /  SCANNER")
+            yield Static("CLEANER TUI 1.0  /  SCANNER")
 
             with Horizontal(classes="mode-row"):
                 yield Static("01  Звичайне очищення")
