@@ -73,7 +73,7 @@ class FileContextMenuScreen(ModalScreen[str | None]):
 
 
 class CleanerApp(App):
-    BINDINGS = [("m", "show_context_menu", "Меню файлу")]
+    BINDINGS = [("m", "show_context_menu", "Меню файлу"), ("space", "toggle_current", "Вибрати файл")]
     TITLE = "CLEANER TUI"
     SUB_TITLE = "File management utility"
 
@@ -251,6 +251,10 @@ class CleanerApp(App):
             ConfirmDeleteScreen(message),
             lambda ok: self.begin_delete([path]) if ok else None,
         )
+
+    def on_data_table_cell_selected(self, event: DataTable.CellSelected):
+        if event.data_table.id == "files":
+            self.action_toggle_current()
 
     def action_toggle_current(self):
         if self.scanning or self.deleting:
