@@ -60,8 +60,6 @@ class CleanerApp(App):
     #loader { height: 1; }
     """
 
-    BINDINGS = [("space", "toggle_current", "Вибрати рядок")]
-
     def __init__(self):
         super().__init__()
         self.stop_event = None
@@ -95,7 +93,7 @@ class CleanerApp(App):
                 yield Button("■ STOP", id="stop", variant="error")
                 yield Button("⏻ ВИХІД", id="exit")
             with Horizontal(id="delete-controls"):
-                yield Button("ВИБРАТИ [SPACE]", id="select")
+                yield Button("ВИБРАТИ РЯДОК", id="select")
                 yield Button("ВИДАЛИТИ ВИБРАНЕ", id="delete-selected", variant="warning")
                 yield Button("ВИДАЛИТИ ВСЕ", id="delete-all", variant="error")
             yield Static("● ГОТОВИЙ ДО РОБОТИ", id="status")
