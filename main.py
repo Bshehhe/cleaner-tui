@@ -73,7 +73,7 @@ class FileContextMenuScreen(ModalScreen[str | None]):
 
 
 class CleanerApp(App):
-    BINDINGS = [("m", "show_context_menu", "Меню файлу"), ("space", "toggle_current", "Вибрати файл")]
+    BINDINGS = [("m", "show_context_menu", "Меню файлу"), ("space", "toggle_current", "Вибрати файл"), ("ctrl+up", "focus_previous_control", "Попередній елемент"), ("ctrl+down", "focus_next_control", "Наступний елемент")]
     TITLE = "CLEANER TUI"
     SUB_TITLE = "File management utility"
 
@@ -126,6 +126,11 @@ class CleanerApp(App):
                 [(label, key) for key, (label, _) in FILE_FILTERS.items()] + [("Інше", "other")],
                 value="all", allow_blank=False, id="file-filter", classes="filter-select",
             )
+            yield Static("ГЛИБИНА СКАНУВАННЯ")
+            yield Select(
+                [("1 рівень", "1"), ("2 рівні", "2"), ("3 рівні", "3"), ("5 рівнів", "5"), ("Без обмежень", "0")],
+                value="0", allow_blank=False, id="scan-depth", classes="filter-select",
+            )
             with Horizontal(classes="mode-row"):
                 yield Static("Автопрокрутка таблиці")
                 yield Switch(value=True, id="autoscroll")
@@ -145,12 +150,29 @@ class CleanerApp(App):
 
     def on_mount(self):
         table = self.query_one("#files", DataTable)
-        self.select_column = table.add_columns("✓", "Шлях до файлу", "Розмір", "Категорія")[0]
+        self.select_column = table.add_columns("✓", "Шлях до файлу", "Розмір", "Категорія", "Дерево каталогів")[0]
         table.cursor_type = "row"
         self.query_one("#loader").display = False
         self.query_one("#stop").disabled = True
         self.query_one("#delete-selected").disabled = True
         self.query_one("#delete-all").disabled = True
+
+    def action_focus_previous_control(self):
+        self._move_control_focus(-1)
+
+    def action_focus_next_control(self):
+        self._move_control_focus(1)
+
+    def _move_control_focus(self, direction):
+        controls = [w for w in self.query("Button, Input, Select, Switch, DataTable") if w.display and not w.disabled]
+        if not controls:
+            return
+        focused = self.focused
+        try:
+            index = controls.index(focused)
+        except ValueError:
+            index = -1 if direction > 0 else 0
+        self.set_focus(controls[(index + direction) % len(controls)])
 
     def on_switch_changed(self, event: Switch.Changed):
         if event.switch.id == "autoscroll":
@@ -331,20 +353,22 @@ class CleanerApp(App):
         filter_id = self.file_filter
         filter_label = "Інше" if filter_id == "other" else FILE_FILTERS[filter_id][0]
         self.set_status(f"Сканування: {title} | {filter_label}")
-        self.scan_files(paths, title, self.stop_event, filter_id)
+        max_depth = int(self.query_one("#scan-depth", Select).value)
+        self.query_one("#scan-depth", Select).disabled = True
+        self.scan_files(paths, title, self.stop_event, filter_id, max_depth)
 
     def add_batch(self, rows, count, total_size):
         table = self.query_one("#files", DataTable)
-        for path, size, category in rows:
+        for path, size, category, tree_label in rows:
             self.file_sizes[path] = size
-            table.add_row("☐", path, format_size(size), category, key=path)
+            table.add_row("☐", path, format_size(size), category, tree_label, key=path)
         if self.query_one("#autoscroll", Switch).value:
             table.scroll_end(animate=False)
         self.update_stats()
         self.set_status(f"Знайдено файлів: {count}")
 
     @work(thread=True, exclusive=True)
-    def scan_files(self, paths, title, stop_event, filter_id):
+    def scan_files(self, paths, title, stop_event, filter_id, max_depth):
         count = total_size = errors = 0
         batch = []
         stopped = False
@@ -366,6 +390,11 @@ class CleanerApp(App):
                 errors += 1
 
             for current, dirs, files in os.walk(root, followlinks=False, onerror=walk_error):
+                dirs.sort()
+                files.sort()
+                current_depth = len(Path(current).relative_to(root).parts)
+                if max_depth and current_depth >= max_depth:
+                    dirs[:] = []
                 if stop_event.is_set():
                     stopped = True
                     break
@@ -422,7 +451,9 @@ class CleanerApp(App):
                         category = "Інсталятор"
                     else:
                         category = "Інший файл"
-                    batch.append((str(path), size, category))
+                    relative = path.relative_to(root)
+                    tree_label = "  " * (len(relative.parts) - 1) + ("└── " if name == files[-1] else "├── ") + name
+                    batch.append((str(path), size, category, tree_label))
                     if len(batch) >= 50:
                         self.call_from_thread(self.add_batch, batch.copy(), count, total_size)
                         batch.clear()
@@ -441,6 +472,7 @@ class CleanerApp(App):
         self.query_one("#start").disabled = False
         self.query_one("#stop").disabled = True
         self.query_one("#scan-mode", Select).disabled = False
+        self.query_one("#scan-depth", Select).disabled = False
         status = "СКАНУВАННЯ ЗУПИНЕНО" if stopped else "СКАНУВАННЯ ЗАВЕРШЕНО"
         self.set_status(f"{status} | {title} | Помилок доступу: {errors}")
         self.update_stats()
