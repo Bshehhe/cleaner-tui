@@ -128,9 +128,10 @@ class CleanerApp(App):
             )
             yield Static("ГЛИБИНА СКАНУВАННЯ")
             yield Select(
-                [("1 рівень", "1"), ("2 рівні", "2"), ("3 рівні", "3"), ("5 рівнів", "5"), ("Без обмежень", "0")],
+                [("1 рівень", "1"), ("2 рівні", "2"), ("3 рівні", "3"), ("5 рівнів", "5"), ("Власна", "custom"), ("Без обмежень", "0")],
                 value="0", allow_blank=False, id="scan-depth", classes="filter-select",
             )
+            yield Input(value="4", placeholder="Кількість рівнів (наприклад, 4)", id="custom-depth", classes="filter-select")
             with Horizontal(classes="mode-row"):
                 yield Static("Автопрокрутка таблиці")
                 yield Switch(value=True, id="autoscroll")
@@ -153,6 +154,7 @@ class CleanerApp(App):
         self.select_column = table.add_columns("✓", "Шлях до файлу", "Розмір", "Категорія", "Дерево каталогів")[0]
         table.cursor_type = "row"
         self.query_one("#loader").display = False
+        self.query_one("#custom-depth", Input).display = False
         self.query_one("#stop").disabled = True
         self.query_one("#delete-selected").disabled = True
         self.query_one("#delete-all").disabled = True
@@ -215,6 +217,9 @@ class CleanerApp(App):
                 event.select.value = self.scan_mode
             else:
                 self.scan_mode = event.value
+        elif event.select.id == "scan-depth":
+            custom_input = self.query_one("#custom-depth", Input)
+            custom_input.display = event.value == "custom"
 
     def set_file_filter(self, filter_id):
         if self.scanning or self.deleting or (filter_id not in FILE_FILTERS and filter_id != "other"):
@@ -363,8 +368,17 @@ class CleanerApp(App):
         filter_id = self.file_filter
         filter_label = "Інше" if filter_id == "other" else FILE_FILTERS[filter_id][0]
         self.set_status(f"Сканування: {title} | {filter_label}")
-        max_depth = int(self.query_one("#scan-depth", Select).value)
+        depth_value = self.query_one("#scan-depth", Select).value
+        if depth_value == "custom":
+            raw_depth = self.query_one("#custom-depth", Input).value.strip()
+            if not raw_depth.isdigit() or int(raw_depth) < 1:
+                self.set_status("Вкажи власну глибину: ціле число від 1.")
+                return
+            max_depth = int(raw_depth)
+        else:
+            max_depth = int(depth_value)
         self.query_one("#scan-depth", Select).disabled = True
+        self.query_one("#custom-depth", Input).disabled = True
         self.scan_files(paths, title, self.stop_event, filter_id, max_depth)
 
     def add_batch(self, rows, count, total_size):
@@ -484,6 +498,7 @@ class CleanerApp(App):
         self.query_one("#stop").disabled = True
         self.query_one("#scan-mode", Select).disabled = False
         self.query_one("#scan-depth", Select).disabled = False
+        self.query_one("#custom-depth", Input).disabled = False
         status = "СКАНУВАННЯ ЗУПИНЕНО" if stopped else "СКАНУВАННЯ ЗАВЕРШЕНО"
         self.set_status(f"{status} | {title} | Помилок доступу: {errors}")
         self.update_stats()
