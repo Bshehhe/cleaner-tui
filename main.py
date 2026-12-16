@@ -3,13 +3,11 @@ import stat
 import threading
 from pathlib import Path
 
-from textual.app import App, ComposeResult
 from textual import work
+from textual.app import App, ComposeResult
 from textual.containers import Vertical, Horizontal
-from textual.widgets import (
-    Header, Footer, Button, Static, DataTable,
-    Input, LoadingIndicator, Switch
-)
+from textual.screen import ModalScreen
+from textual.widgets import Header, Footer, Button, Static, DataTable, Input, LoadingIndicator, Switch
 
 
 def format_size(size):
@@ -20,201 +18,182 @@ def format_size(size):
     return f"{size:.1f} PB"
 
 
+class ConfirmDeleteScreen(ModalScreen[bool]):
+    CSS = """
+    ConfirmDeleteScreen { align: center middle; background: $background 70%; }
+    #confirm-box { width: 70; height: auto; max-height: 80%; padding: 1 2; border: round $error; background: $surface; }
+    #confirm-buttons { height: 3; margin-top: 1; align: center middle; }
+    #confirm-buttons Button { margin: 0 1; width: 1fr; }
+    """
+
+    def __init__(self, message: str):
+        super().__init__()
+        self.message = message
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="confirm-box"):
+            yield Static(self.message)
+            with Horizontal(id="confirm-buttons"):
+                yield Button("СКАСУВАТИ", id="cancel")
+                yield Button("ТАК, ВИДАЛИТИ", id="confirm", variant="error")
+
+    def on_button_pressed(self, event: Button.Pressed):
+        self.dismiss(event.button.id == "confirm")
+
+
 class CleanerApp(App):
     TITLE = "CLEANER TUI"
     SUB_TITLE = "File management utility"
 
     CSS = """
-    Screen {
-        background: #10151c;
-    }
-
-    #top {
-        height: auto;
-        border: round #398b70;
-        padding: 1 2;
-        margin: 1;
-    }
-
-    .mode-row {
-        height: 3;
-        padding: 0 1;
-        border-bottom: solid #283b40;
-    }
-
-    .mode-row Static {
-        width: 1fr;
-        content-align: left middle;
-    }
-
-    Switch {
-        margin-left: 2;
-    }
-
-    #custom_path {
-        margin-top: 1;
-    }
-
-    #controls {
-        height: 3;
-        align: center middle;
-        margin-top: 1;
-    }
-
-    #controls Button {
-        width: 1fr;
-        margin: 0 1;
-    }
-
-    #status {
-        height: 2;
-        color: #69d6a8;
-        padding: 0 1;
-    }
-
-    #stats {
-        height: 2;
-        padding: 0 1;
-    }
-
-    #files {
-        height: 1fr;
-        border: round #398b70;
-        margin: 0 1;
-    }
-
-    #loader {
-        height: 1;
-    }
+    Screen { background: #10151c; }
+    #top { height: auto; border: round #398b70; padding: 1 2; margin: 1; }
+    .mode-row { height: 3; padding: 0 1; border-bottom: solid #283b40; }
+    .mode-row Static { width: 1fr; content-align: left middle; }
+    Switch { margin-left: 2; }
+    #custom_path { margin-top: 1; }
+    #controls, #delete-controls { height: 3; align: center middle; margin-top: 1; }
+    #controls Button, #delete-controls Button { width: 1fr; margin: 0 1; }
+    #status { height: 2; color: #69d6a8; padding: 0 1; }
+    #stats { height: 2; padding: 0 1; }
+    #files { height: 1fr; border: round #398b70; margin: 0 1; }
+    #loader { height: 1; }
     """
+
+    BINDINGS = [("space", "toggle_current", "Вибрати рядок")]
 
     def __init__(self):
         super().__init__()
         self.stop_event = None
         self.scanning = False
+        self.deleting = False
         self.updating_switches = False
+        self.file_sizes = {}
+        self.selected = set()
+        self.scan_roots = []
+        self.select_column = None
 
     def compose(self) -> ComposeResult:
         yield Header()
-
         with Vertical(id="top"):
-            yield Static("CLEANER TUI  /  SCANNER")
-
+            yield Static("CLEANER TUI  /  FILE CLEANER")
             with Horizontal(classes="mode-row"):
                 yield Static("01  Звичайне очищення")
                 yield Switch(value=True, id="mode1")
-
             with Horizontal(classes="mode-row"):
                 yield Static("02  Системні каталоги")
                 yield Switch(value=False, id="mode2")
-
             with Horizontal(classes="mode-row"):
                 yield Static("03  Кастомна папка")
                 yield Switch(value=False, id="mode3")
-
             with Horizontal(classes="mode-row"):
                 yield Static("Автопрокрутка таблиці")
                 yield Switch(value=True, id="autoscroll")
-
-            yield Input(
-                placeholder="Шлях до власної папки...",
-                id="custom_path"
-            )
-
+            yield Input(placeholder="Шлях до власної папки...", id="custom_path")
             with Horizontal(id="controls"):
-                yield Button("▶ START", id="start", variant="success")
+                yield Button("▶ СКАНУВАТИ", id="start", variant="success")
                 yield Button("■ STOP", id="stop", variant="error")
-                yield Button("⏻ ВИХІД", id="exit", variant="default")
-
+                yield Button("⏻ ВИХІД", id="exit")
+            with Horizontal(id="delete-controls"):
+                yield Button("ВИБРАТИ [SPACE]", id="select")
+                yield Button("ВИДАЛИТИ ВИБРАНЕ", id="delete-selected", variant="warning")
+                yield Button("ВИДАЛИТИ ВСЕ", id="delete-all", variant="error")
             yield Static("● ГОТОВИЙ ДО РОБОТИ", id="status")
             yield LoadingIndicator(id="loader")
-            yield Static("Файлів: 0  |  Розмір: 0 B", id="stats")
-
+            yield Static("Файлів: 0  |  Вибрано: 0  |  Розмір: 0 B", id="stats")
         yield DataTable(id="files")
         yield Footer()
 
     def on_mount(self):
         table = self.query_one("#files", DataTable)
-        table.add_columns("Шлях до файлу", "Розмір", "Категорія")
+        self.select_column = table.add_columns("✓", "Шлях до файлу", "Розмір", "Категорія")[0]
         table.cursor_type = "row"
-
         self.query_one("#loader").display = False
         self.query_one("#stop").disabled = True
+        self.query_one("#delete-selected").disabled = True
+        self.query_one("#delete-all").disabled = True
 
     def on_switch_changed(self, event: Switch.Changed):
-        # Автопрокрутка не є режимом сканування.
-        if event.switch.id == "autoscroll":
+        if event.switch.id == "autoscroll" or self.updating_switches or self.scanning or self.deleting:
             return
-
-        if self.updating_switches or self.scanning:
-            return
-
         if event.value:
             self.updating_switches = True
-
             for mode in ("mode1", "mode2", "mode3"):
                 if mode != event.switch.id:
                     self.query_one(f"#{mode}", Switch).value = False
-
             self.updating_switches = False
 
     def on_button_pressed(self, event: Button.Pressed):
-        if event.button.id == "start":
+        button = event.button.id
+        if button == "start":
             self.start_scan()
-
-        elif event.button.id == "stop":
-            if self.stop_event:
-                self.stop_event.set()
-                self.set_status("Зупиняю сканування...")
-
-        elif event.button.id == "exit":
+        elif button == "stop" and self.stop_event:
+            self.stop_event.set()
+            self.set_status("Зупиняю сканування...")
+        elif button == "exit":
             if self.stop_event:
                 self.stop_event.set()
             self.exit()
+        elif button == "select":
+            self.action_toggle_current()
+        elif button == "delete-selected":
+            self.confirm_delete(True)
+        elif button == "delete-all":
+            self.confirm_delete(False)
+
+    def action_toggle_current(self):
+        if self.scanning or self.deleting:
+            return
+        table = self.query_one("#files", DataTable)
+        if table.cursor_row is None:
+            return
+        try:
+            path = str(table.get_row_at(table.cursor_row)[1])
+        except (IndexError, TypeError):
+            return
+        if path not in self.file_sizes:
+            return
+        if path in self.selected:
+            self.selected.remove(path)
+            mark = "☐"
+        else:
+            self.selected.add(path)
+            mark = "☑"
+        table.update_cell(path, self.select_column, mark)
+        self.update_stats()
 
     def set_status(self, message):
         self.query_one("#status", Static).update(message)
 
+    def update_stats(self):
+        total = sum(self.file_sizes.values())
+        selected_size = sum(self.file_sizes.get(p, 0) for p in self.selected)
+        self.query_one("#stats", Static).update(
+            f"Файлів: {len(self.file_sizes)}  |  Вибрано: {len(self.selected)} ({format_size(selected_size)})  |  Розмір: {format_size(total)}"
+        )
+        self.query_one("#delete-selected").disabled = not self.selected or self.scanning or self.deleting
+        self.query_one("#delete-all").disabled = not self.file_sizes or self.scanning or self.deleting
+
     def start_scan(self):
-        if self.scanning:
+        if self.scanning or self.deleting:
             return
-
-        active = [
-            mode for mode in ("mode1", "mode2", "mode3")
-            if self.query_one(f"#{mode}", Switch).value
-        ]
-
+        active = [m for m in ("mode1", "mode2", "mode3") if self.query_one(f"#{m}", Switch).value]
         if len(active) != 1:
             self.set_status("Оберіть один режим сканування!")
             return
-
         mode = active[0]
-
         if mode == "mode1":
-            paths = [
-                Path.home() / ".cache",
-                Path.home() / ".local/share/Trash/files",
-            ]
+            paths = [Path.home() / ".cache", Path.home() / ".local/share/Trash/files"]
             title = "Звичайне очищення"
-
         elif mode == "mode2":
-            paths = [
-                Path("/tmp"),
-                Path("/var/tmp"),
-                Path("/var/cache"),
-                Path.home() / ".cache",
-            ]
+            paths = [Path("/tmp"), Path("/var/tmp"), Path("/var/cache"), Path.home() / ".cache"]
             title = "Системне сканування"
-
         else:
             raw = self.query_one("#custom_path", Input).value.strip()
-
             if not raw:
                 self.set_status("Вкажи шлях до папки!")
                 return
-
             path = Path(raw).expanduser()
-
             try:
                 if not path.is_dir():
                     self.set_status("Каталог не знайдено!")
@@ -222,57 +201,42 @@ class CleanerApp(App):
             except OSError:
                 self.set_status("Немає доступу до каталогу!")
                 return
-
-            paths = [path]
-            title = "Кастомне сканування"
+            paths, title = [path], "Кастомне сканування"
 
         self.query_one("#files", DataTable).clear()
-        self.query_one("#stats", Static).update(
-            "Файлів: 0  |  Розмір: 0 B"
-        )
-
+        self.file_sizes.clear()
+        self.selected.clear()
+        self.scan_roots = list(paths)
+        self.update_stats()
         self.scanning = True
         self.stop_event = threading.Event()
-
         self.query_one("#start").disabled = True
         self.query_one("#stop").disabled = False
-
         for name in ("mode1", "mode2", "mode3"):
             self.query_one(f"#{name}", Switch).disabled = True
-
         self.query_one("#loader").display = True
         self.set_status(f"Сканування: {title}")
-
         self.scan_files(paths, title, self.stop_event)
 
     def add_batch(self, rows, count, total_size):
         table = self.query_one("#files", DataTable)
-
         for path, size, category in rows:
-            table.add_row(path, format_size(size), category)
-
+            self.file_sizes[path] = size
+            table.add_row("☐", path, format_size(size), category, key=path)
         if self.query_one("#autoscroll", Switch).value:
             table.scroll_end(animate=False)
-
-        self.query_one("#stats", Static).update(
-            f"Файлів: {count}  |  Розмір: {format_size(total_size)}"
-        )
-
+        self.update_stats()
         self.set_status(f"Знайдено файлів: {count}")
 
     @work(thread=True, exclusive=True)
     def scan_files(self, paths, title, stop_event):
-        count = 0
-        total_size = 0
-        errors = 0
+        count = total_size = errors = 0
         batch = []
         stopped = False
-
         for root in paths:
             if stop_event.is_set():
                 stopped = True
                 break
-
             try:
                 root = root.resolve(strict=True)
                 if not root.is_dir():
@@ -282,119 +246,171 @@ class CleanerApp(App):
                 errors += 1
                 continue
 
-            for current, dirs, files in os.walk(
-                root, followlinks=False,
-                onerror=lambda e: None
-            ):
+            def walk_error(_error):
+                nonlocal errors
+                errors += 1
+
+            for current, dirs, files in os.walk(root, followlinks=False, onerror=walk_error):
                 if stop_event.is_set():
                     stopped = True
                     break
-
                 current_path = Path(current)
-
-                # Не виходимо за корінь і не переходимо
-                # на інші файлові системи.
                 safe_dirs = []
-
                 for directory in dirs:
                     candidate = current_path / directory
-
                     try:
-                        if candidate.is_symlink():
+                        if candidate.is_symlink() or candidate.stat().st_dev != root_device:
                             continue
-
-                        if candidate.stat().st_dev != root_device:
-                            continue
-
                         candidate.resolve(strict=True).relative_to(root)
                         safe_dirs.append(directory)
                     except (OSError, ValueError):
                         continue
-
                 dirs[:] = safe_dirs
-
                 for name in files:
                     if stop_event.is_set():
                         stopped = True
                         break
-
                     path = current_path / name
-
                     try:
                         info = os.lstat(path)
-
-                        if not stat.S_ISREG(info.st_mode):
+                        if not stat.S_ISREG(info.st_mode) or info.st_dev != root_device:
                             continue
-
-                        if info.st_dev != root_device:
-                            continue
-
                         path.resolve(strict=True).relative_to(root)
-
                         size = info.st_size
-
                     except (OSError, ValueError):
                         errors += 1
                         continue
-
                     count += 1
                     total_size += size
-
-                    if ".Trash" in str(path):
-                        category = "Кошик"
-                    elif "/var/" in str(path):
-                        category = "Системний кеш"
-                    else:
-                        category = "Кеш / користувацький файл"
-
+                    category = "Кошик" if ".Trash" in str(path) else (
+                        "Системний кеш" if str(path).startswith("/var/") else "Кеш / користувацький файл"
+                    )
                     batch.append((str(path), size, category))
-
                     if len(batch) >= 50:
-                        self.call_from_thread(
-                            self.add_batch,
-                            batch.copy(), count, total_size
-                        )
+                        self.call_from_thread(self.add_batch, batch.copy(), count, total_size)
                         batch.clear()
-
                 if stopped:
                     break
-
             if stopped:
                 break
-
         if batch:
-            self.call_from_thread(
-                self.add_batch, batch.copy(), count, total_size
-            )
-
-        self.call_from_thread(
-            self.finish_scan,
-            count, total_size, errors, stopped, title
-        )
+            self.call_from_thread(self.add_batch, batch.copy(), count, total_size)
+        self.call_from_thread(self.finish_scan, count, total_size, errors, stopped, title)
 
     def finish_scan(self, count, total_size, errors, stopped, title):
         self.scanning = False
         self.stop_event = None
-
         self.query_one("#loader").display = False
         self.query_one("#start").disabled = False
         self.query_one("#stop").disabled = True
-
         for name in ("mode1", "mode2", "mode3"):
             self.query_one(f"#{name}", Switch).disabled = False
+        status = "СКАНУВАННЯ ЗУПИНЕНО" if stopped else "СКАНУВАННЯ ЗАВЕРШЕНО"
+        self.set_status(f"{status} | {title} | Помилок доступу: {errors}")
+        self.update_stats()
 
-        if stopped:
-            status = "СКАНУВАННЯ ЗУПИНЕНО"
-        else:
-            status = "СКАНУВАННЯ ЗАВЕРШЕНО"
+    def confirm_delete(self, selected_only):
+        if self.scanning or self.deleting:
+            return
+        paths = sorted(self.selected if selected_only else self.file_sizes.keys())
+        if not paths:
+            self.set_status("Немає файлів для видалення.")
+            return
+        total = sum(self.file_sizes.get(p, 0) for p in paths)
+        scope = "вибрані файли" if selected_only else "УСІ файли зі списку"
+        message = (
+            f"Буде видалено {len(paths)} файл(ів): {scope}.\n"
+            f"Загальний розмір: {format_size(total)}.\n\n"
+            "Видаляються лише звичайні файли всередині каталогів сканування. "
+            "Операція незворотна. Продовжити?"
+        )
+        self.push_screen(ConfirmDeleteScreen(message), lambda ok: self.begin_delete(paths) if ok else None)
 
+    def begin_delete(self, paths):
+        if self.scanning or self.deleting:
+            return
+        self.deleting = True
+        self.query_one("#start").disabled = True
+        self.query_one("#delete-selected").disabled = True
+        self.query_one("#delete-all").disabled = True
+        self.set_status("Видалення файлів...")
+        self.delete_files(paths, list(self.scan_roots))
+
+    @work(thread=True, exclusive=True)
+    def delete_files(self, paths, roots):
+        deleted, freed, errors = [], 0, []
+        resolved_roots = []
+        for item in roots:
+            try:
+                root = Path(item).resolve(strict=True)
+                if root.is_dir():
+                    resolved_roots.append((root, root.stat().st_dev))
+            except OSError:
+                continue
+
+        for raw_path in paths:
+            path = Path(raw_path)
+            try:
+                match = None
+                for root, device in resolved_roots:
+                    try:
+                        path.relative_to(root)
+                        match = (root, device)
+                        break
+                    except ValueError:
+                        continue
+                if match is None:
+                    raise ValueError("Файл поза каталогами сканування")
+                root, device = match
+                parent = path.parent.resolve(strict=True)
+                parent.relative_to(root)
+                info = os.lstat(path)
+                if not stat.S_ISREG(info.st_mode):
+                    raise ValueError("Це не звичайний файл")
+                if info.st_dev != device or parent.stat().st_dev != device:
+                    raise ValueError("Інша файлова система")
+                size = info.st_size
+                path.unlink()
+                deleted.append(raw_path)
+                freed += size
+            except FileNotFoundError:
+                deleted.append(raw_path)
+            except (OSError, ValueError) as error:
+                errors.append(f"{raw_path}: {error}")
+
+        if deleted:
+            log_path = Path.home() / ".local/state/cleaner-tui/deletions.log"
+            try:
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                with log_path.open("a", encoding="utf-8") as log:
+                    log.write("\n".join(deleted) + "\n")
+            except OSError as error:
+                errors.append(f"Не вдалося записати журнал: {error}")
+        self.call_from_thread(self.finish_delete, deleted, freed, errors)
+
+    def finish_delete(self, deleted, freed, errors):
+        table = self.query_one("#files", DataTable)
+        for path in deleted:
+            self.file_sizes.pop(path, None)
+            self.selected.discard(path)
+            try:
+                table.remove_row(path)
+            except Exception:
+                pass
+        self.deleting = False
+        self.query_one("#start").disabled = False
+        self.update_stats()
         self.set_status(
-            f"{status} | {title} | Помилок доступу: {errors}"
+            f"Видалено: {len(deleted)} | Звільнено: {format_size(freed)} | Помилок: {len(errors)}"
         )
-
-        self.query_one("#stats", Static).update(
-            f"Файлів: {count}  |  Розмір: {format_size(total_size)}"
-        )
+        if errors:
+            log_path = Path.home() / ".local/state/cleaner-tui/errors.log"
+            try:
+                log_path.parent.mkdir(parents=True, exist_ok=True)
+                with log_path.open("a", encoding="utf-8") as log:
+                    log.write("\n".join(errors) + "\n")
+            except OSError:
+                pass
 
 
 if __name__ == "__main__":
