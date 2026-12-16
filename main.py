@@ -8,7 +8,7 @@ from textual.events import MouseDown
 from textual.app import App, ComposeResult
 from textual.containers import Vertical, Horizontal
 from textual.screen import ModalScreen
-from textual.widgets import Header, Footer, Button, Static, DataTable, Input, LoadingIndicator, Switch
+from textual.widgets import Header, Footer, Button, Static, DataTable, Input, LoadingIndicator, Switch, Select
 
 
 FILE_FILTERS = {
@@ -84,11 +84,11 @@ class CleanerApp(App):
     .mode-row Static { width: 1fr; content-align: left middle; }
     Switch { margin-left: 2; }
     #custom_path { margin-top: 1; }
-    #controls, #delete-controls, .filter-row { height: 3; align: center middle; margin-top: 1; }
-    #controls Button, #delete-controls Button, .filter-row Button { width: 1fr; margin: 0 1; }
-    Button { height: 3; border: round #398b70; background: #17232b; color: #d9eee7; padding: 0 1; }
-    Button:hover { border: round #69d6a8; background: #23463f; }
-    Button:focus { border: round #69d6a8; }
+    #controls, #delete-controls { height: 3; align: center middle; margin-top: 1; }
+    #controls Button, #delete-controls Button { width: 1fr; margin: 0 1; }
+    .filter-select { width: 100%; margin-top: 1; }
+    Select { border: round #398b70; background: #17232b; color: #d9eee7; }
+    Select:focus { border: round #69d6a8; }
     #status { height: 2; color: #69d6a8; padding: 0 1; }
     #stats { height: 2; padding: 0 1; }
     #files { height: 1fr; border: round #398b70; margin: 0 1; }
@@ -121,16 +121,10 @@ class CleanerApp(App):
                 yield Static("03  Кастомна папка")
                 yield Switch(value=False, id="mode3")
             yield Static("ТИП ФАЙЛІВ")
-            with Horizontal(classes="filter-row"):
-                yield Button("УСІ", id="filter-all", variant="primary")
-                yield Button("ФОТО", id="filter-photos")
-                yield Button("ВІДЕО", id="filter-videos")
-                yield Button("АУДІО", id="filter-audio")
-            with Horizontal(classes="filter-row"):
-                yield Button("ДОКУМЕНТИ", id="filter-documents")
-                yield Button("АРХІВИ", id="filter-archives")
-                yield Button("ІНСТАЛЯТОРИ", id="filter-installers")
-                yield Button("ІНШЕ", id="filter-other")
+            yield Select(
+                [(label, key) for key, (label, _) in FILE_FILTERS.items()] + [("Інше", "other")],
+                value="all", allow_blank=False, id="file-filter", classes="filter-select",
+            )
             with Horizontal(classes="mode-row"):
                 yield Static("Автопрокрутка таблиці")
                 yield Switch(value=True, id="autoscroll")
@@ -182,16 +176,17 @@ class CleanerApp(App):
             self.confirm_delete(True)
         elif button == "delete-all":
             self.confirm_delete(False)
-        elif button.startswith("filter-"):
-            self.set_file_filter(button.removeprefix("filter-"))
+
+
+    def on_select_changed(self, event: Select.Changed):
+        if event.select.id == "file-filter" and event.value is not Select.BLANK:
+            self.set_file_filter(event.value)
 
     def set_file_filter(self, filter_id):
         if self.scanning or self.deleting or (filter_id not in FILE_FILTERS and filter_id != "other"):
+            self.query_one("#file-filter", Select).value = self.file_filter
             return
         self.file_filter = filter_id
-        for name in (*FILE_FILTERS.keys(), "other"):
-            button = self.query_one(f"#filter-{name}", Button)
-            button.variant = "primary" if name == filter_id else "default"
         label = "Інше" if filter_id == "other" else FILE_FILTERS[filter_id][0]
         self.set_status(f"Фільтр файлів: {label}")
 
@@ -328,8 +323,6 @@ class CleanerApp(App):
         self.query_one("#stop").disabled = False
         for name in ("mode1", "mode2", "mode3"):
             self.query_one(f"#{name}", Switch).disabled = True
-        for name in (*FILE_FILTERS.keys(), "other"):
-            self.query_one(f"#filter-{name}", Button).disabled = True
         self.query_one("#loader").display = True
         filter_id = self.file_filter
         filter_label = "Інше" if filter_id == "other" else FILE_FILTERS[filter_id][0]
@@ -445,8 +438,6 @@ class CleanerApp(App):
         self.query_one("#stop").disabled = True
         for name in ("mode1", "mode2", "mode3"):
             self.query_one(f"#{name}", Switch).disabled = False
-        for name in (*FILE_FILTERS.keys(), "other"):
-            self.query_one(f"#filter-{name}", Button).disabled = False
         status = "СКАНУВАННЯ ЗУПИНЕНО" if stopped else "СКАНУВАННЯ ЗАВЕРШЕНО"
         self.set_status(f"{status} | {title} | Помилок доступу: {errors}")
         self.update_stats()
