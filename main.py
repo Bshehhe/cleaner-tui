@@ -181,7 +181,7 @@ class CleanerApp(App):
             return
         mode = active[0]
         if mode == "mode1":
-            paths = [Path.home() / ".cache", Path.home() / ".local/share/Trash/files"]
+            paths = [Path.home() / ".cache", Path.home() / ".local/share/Trash/files", Path.home() / ".local/share/Trash/info"]
             title = "Звичайне очищення"
         elif mode == "mode2":
             paths = [Path("/tmp"), Path("/var/tmp"), Path("/var/cache"), Path.home() / ".cache"]
@@ -280,7 +280,7 @@ class CleanerApp(App):
                         continue
                     count += 1
                     total_size += size
-                    category = "Кошик" if ".Trash" in str(path) else (
+                    category = "Кошик" if "Trash" in path.parts else (
                         "Системний кеш" if str(path).startswith("/var/") else "Кеш / користувацький файл"
                     )
                     batch.append((str(path), size, category))
