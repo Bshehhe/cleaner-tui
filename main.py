@@ -106,20 +106,21 @@ class CleanerApp(App):
         self.scan_roots = []
         self.select_column = None
         self.file_filter = 'all'
+        self.scan_mode = "mode1"
 
     def compose(self) -> ComposeResult:
         yield Header()
         with Vertical(id="top"):
             yield Static("CLEANER TUI  /  FILE CLEANER")
-            with Horizontal(classes="mode-row"):
-                yield Static("01  Звичайне очищення")
-                yield Switch(value=True, id="mode1")
-            with Horizontal(classes="mode-row"):
-                yield Static("02  Системні каталоги")
-                yield Switch(value=False, id="mode2")
-            with Horizontal(classes="mode-row"):
-                yield Static("03  Кастомна папка")
-                yield Switch(value=False, id="mode3")
+            yield Static("РЕЖИМ СКАНУВАННЯ")
+            yield Select(
+                [
+                    ("01  Звичайне очищення", "mode1"),
+                    ("02  Системні каталоги", "mode2"),
+                    ("03  Кастомна папка", "mode3"),
+                ],
+                value="mode1", allow_blank=False, id="scan-mode", classes="filter-select",
+            )
             yield Static("ТИП ФАЙЛІВ")
             yield Select(
                 [(label, key) for key, (label, _) in FILE_FILTERS.items()] + [("Інше", "other")],
@@ -152,14 +153,8 @@ class CleanerApp(App):
         self.query_one("#delete-all").disabled = True
 
     def on_switch_changed(self, event: Switch.Changed):
-        if event.switch.id == "autoscroll" or self.updating_switches or self.scanning or self.deleting:
+        if event.switch.id == "autoscroll":
             return
-        if event.value:
-            self.updating_switches = True
-            for mode in ("mode1", "mode2", "mode3"):
-                if mode != event.switch.id:
-                    self.query_one(f"#{mode}", Switch).value = False
-            self.updating_switches = False
 
     def on_button_pressed(self, event: Button.Pressed):
         button = event.button.id
@@ -179,8 +174,15 @@ class CleanerApp(App):
 
 
     def on_select_changed(self, event: Select.Changed):
-        if event.select.id == "file-filter" and event.value is not Select.BLANK:
+        if event.value is Select.BLANK:
+            return
+        if event.select.id == "file-filter":
             self.set_file_filter(event.value)
+        elif event.select.id == "scan-mode":
+            if self.scanning or self.deleting:
+                event.select.value = self.scan_mode
+            else:
+                self.scan_mode = event.value
 
     def set_file_filter(self, filter_id):
         if self.scanning or self.deleting or (filter_id not in FILE_FILTERS and filter_id != "other"):
@@ -286,11 +288,10 @@ class CleanerApp(App):
     def start_scan(self):
         if self.scanning or self.deleting:
             return
-        active = [m for m in ("mode1", "mode2", "mode3") if self.query_one(f"#{m}", Switch).value]
-        if len(active) != 1:
-            self.set_status("Оберіть один режим сканування!")
+        mode = self.query_one("#scan-mode", Select).value
+        if mode not in ("mode1", "mode2", "mode3"):
+            self.set_status("Оберіть режим сканування!")
             return
-        mode = active[0]
         if mode == "mode1":
             paths = [Path.home() / ".cache", Path.home() / ".local/share/Trash/files", Path.home() / ".local/share/Trash/info"]
             title = "Звичайне очищення"
@@ -321,8 +322,7 @@ class CleanerApp(App):
         self.stop_event = threading.Event()
         self.query_one("#start").disabled = True
         self.query_one("#stop").disabled = False
-        for name in ("mode1", "mode2", "mode3"):
-            self.query_one(f"#{name}", Switch).disabled = True
+        self.query_one("#scan-mode", Select).disabled = True
         self.query_one("#loader").display = True
         filter_id = self.file_filter
         filter_label = "Інше" if filter_id == "other" else FILE_FILTERS[filter_id][0]
@@ -436,8 +436,7 @@ class CleanerApp(App):
         self.query_one("#loader").display = False
         self.query_one("#start").disabled = False
         self.query_one("#stop").disabled = True
-        for name in ("mode1", "mode2", "mode3"):
-            self.query_one(f"#{name}", Switch).disabled = False
+        self.query_one("#scan-mode", Select).disabled = False
         status = "СКАНУВАННЯ ЗУПИНЕНО" if stopped else "СКАНУВАННЯ ЗАВЕРШЕНО"
         self.set_status(f"{status} | {title} | Помилок доступу: {errors}")
         self.update_stats()
