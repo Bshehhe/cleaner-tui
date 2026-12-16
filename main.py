@@ -86,6 +86,9 @@ class CleanerApp(App):
     #custom_path { margin-top: 1; }
     #controls, #delete-controls, .filter-row { height: 3; align: center middle; margin-top: 1; }
     #controls Button, #delete-controls Button, .filter-row Button { width: 1fr; margin: 0 1; }
+    Button { height: 3; border: round #398b70; background: #17232b; color: #d9eee7; padding: 0 1; }
+    Button:hover { border: round #69d6a8; background: #23463f; }
+    Button:focus { border: round #69d6a8; }
     #status { height: 2; color: #69d6a8; padding: 0 1; }
     #stats { height: 2; padding: 0 1; }
     #files { height: 1fr; border: round #398b70; margin: 0 1; }
