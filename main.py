@@ -73,7 +73,7 @@ class FileContextMenuScreen(ModalScreen[str | None]):
 
 
 class CleanerApp(App):
-    BINDINGS = [("m", "show_context_menu", "Меню файлу"), ("space", "toggle_current", "Вибрати файл"), ("ctrl+up", "focus_previous_control", "Попередній елемент"), ("ctrl+down", "focus_next_control", "Наступний елемент")]
+    BINDINGS = [("m", "show_context_menu", "Меню файлу"), ("space", "toggle_current", "Вибрати файл")]
     TITLE = "CLEANER TUI"
     SUB_TITLE = "File management utility"
 
@@ -157,22 +157,32 @@ class CleanerApp(App):
         self.query_one("#delete-selected").disabled = True
         self.query_one("#delete-all").disabled = True
 
-    def action_focus_previous_control(self):
-        self._move_control_focus(-1)
-
-    def action_focus_next_control(self):
-        self._move_control_focus(1)
-
-    def _move_control_focus(self, direction):
-        controls = [w for w in self.query("Button, Input, Select, Switch, DataTable") if w.display and not w.disabled]
-        if not controls:
-            return
+    def on_key(self, event):
+        key = event.key
         focused = self.focused
-        try:
-            index = controls.index(focused)
-        except ValueError:
-            index = -1 if direction > 0 else 0
-        self.set_focus(controls[(index + direction) % len(controls)])
+
+        # У відкритому Select стрілки мають переміщати варіанти списку.
+        if isinstance(focused, Select) and getattr(focused, "expanded", False):
+            return
+
+        # У таблиці стрілки рухають курсор між файлами.
+        if isinstance(focused, DataTable):
+            return
+
+        if key in ("up", "down"):
+            controls = [
+                widget for widget in self.query("Select, Switch, Input, Button, DataTable")
+                if widget.display and not widget.disabled
+            ]
+            if not controls:
+                return
+            try:
+                index = controls.index(focused)
+            except ValueError:
+                index = -1 if key == "down" else 0
+            step = 1 if key == "down" else -1
+            self.set_focus(controls[(index + step) % len(controls)])
+            event.stop()
 
     def on_switch_changed(self, event: Switch.Changed):
         if event.switch.id == "autoscroll":
@@ -393,7 +403,8 @@ class CleanerApp(App):
                 dirs.sort()
                 files.sort()
                 current_depth = len(Path(current).relative_to(root).parts)
-                if max_depth and current_depth >= max_depth:
+                # Рівень 1 = лише вміст кореневої папки; рівень 2 додає її підпапки.
+                if max_depth and current_depth >= max_depth - 1:
                     dirs[:] = []
                 if stop_event.is_set():
                     stopped = True
