@@ -32,5 +32,5 @@ if [[ ! -d .venv ]]; then
 fi
 
 .venv/bin/python -m pip install -r requirements.txt
-echo "Запускаю Cleaner TUI 1.0..."
+echo "Запускаю Cleaner TUI..."
 exec .venv/bin/python main.py
