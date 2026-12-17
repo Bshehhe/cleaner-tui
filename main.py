@@ -415,7 +415,7 @@ class CleanerApp(App):
             self.open_self_cleanup()
         elif action == 'uninstall':
             self.push_screen(
-                ConfirmDeleteScreen("Cleaner TUI and its launcher will be removed. Logs will be kept. Continue?"),
+                ConfirmDeleteScreen("This will remove the installed Cleaner TUI, its menu entry, desktop shortcut, launcher, icon, settings, cache and logs. Your separate source-code checkout will remain untouched. Continue?"),
                 self.confirm_uninstall,
             )
 
