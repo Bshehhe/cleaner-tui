@@ -325,7 +325,7 @@ class CleanerApp(App):
     def run_update(self):
         script = Path(__file__).resolve().parent / 'update.sh'
         try:
-            result = subprocess.run(['bash', str(script)], cwd=script.parent, capture_output=True, text=True, timeout=90)
+            result = subprocess.run(['bash', str(script)], cwd=script.parent, capture_output=True, text=True)
             output = (result.stdout + chr(10) + result.stderr).strip()
         except Exception as error:
             output = str(error)
