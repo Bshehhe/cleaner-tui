@@ -29,7 +29,10 @@ def safe_unlink_under_root(root_fd, relative, device):
     if not relative.parts or any(part in ("", ".", "..") for part in relative.parts):
         raise ValueError("Некоректний відносний шлях")
 
-    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
+        raise OSError("Платформа не підтримує безпечний обхід каталогів")
+
+    nofollow = os.O_NOFOLLOW
     directory_flags = (
         os.O_RDONLY
         | getattr(os, "O_DIRECTORY", 0)
@@ -687,7 +690,12 @@ class CleanerApp(App):
                 if not root.is_dir():
                     continue
                 device = root.stat().st_dev
-                flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
+                flags = (
+                    os.O_RDONLY
+                    | getattr(os, "O_DIRECTORY", 0)
+                    | getattr(os, "O_CLOEXEC", 0)
+                    | getattr(os, "O_NOFOLLOW", 0)
+                )
                 root_fd = os.open(root, flags)
                 root_handles.append((root, device, root_fd))
             except OSError:
@@ -696,7 +704,6 @@ class CleanerApp(App):
         try:
             for raw_path in paths:
                 path = Path(raw_path)
-                parent_fd = None
                 try:
                     match = None
                     for root, device, root_fd in root_handles:
@@ -721,9 +728,6 @@ class CleanerApp(App):
                     continue
                 except (OSError, ValueError) as error:
                     errors.append(f"{raw_path}: {error}")
-                finally:
-                    if parent_fd is not None:
-                        os.close(parent_fd)
         finally:
             for _, _, root_fd in root_handles:
                 os.close(root_fd)
