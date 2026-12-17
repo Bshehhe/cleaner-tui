@@ -7,10 +7,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir --disable-pip-version-check -r requirements.txt
-COPY main.py launch.sh update.sh uninstall.sh ./
+COPY main.py ./
 COPY assets/ ./assets/
-
-RUN chmod 755 launch.sh update.sh uninstall.sh && \
+COPY docker/launch.sh ./launch.sh
+COPY docker/update.sh ./update.sh
+COPY docker/uninstall.sh ./uninstall.sh
+RUN chmod 755 /app/*.sh && \
     useradd --uid 10001 --create-home --home-dir /home/cleaner cleaner && \
     mkdir -p /host-home && chown cleaner:cleaner /host-home
 
