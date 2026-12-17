@@ -1,10 +1,12 @@
 # Cleaner TUI
 
+<p align="center"><img src="assets/cleaner-tui-logo.png" alt="Cleaner TUI logo" width="220"></p>
+
 A terminal-based file scanner and cleaner for Linux, built with [Textual](https://github.com/Textualize/textual).
 
 Cleaner TUI scans selected locations, lets you filter and review matching files, and removes only the files you explicitly select and confirm.
 
-> **Warning:** File deletion is permanent. Review the selected paths carefully before confirming.
+> **Safe mode is enabled by default:** files are moved to the desktop Trash so they can usually be restored. If you turn safe mode off, deletion is permanent. Review the selected paths before confirming.
 
 ## Features
 
@@ -16,7 +18,8 @@ Cleaner TUI scans selected locations, lets you filter and review matching files,
 - Background scanning with a stop control.
 - Per-file selection and bulk selection.
 - Context menu available by right-click or the `M` key.
-- Separate confirmation before deleting selected files.
+- Safe mode is enabled by default and moves selected files to the desktop Trash.
+- Optional permanent deletion when safe mode is disabled, with a separate confirmation.
 - Update controls, optional automatic update checks, application restart, logs, and uninstall controls.
 - Runs as the current user and does not require `sudo`.
 
@@ -87,10 +90,13 @@ Access permissions depend on the current account. Cleaner TUI does not elevate p
 
 ## Safety notes
 
-- Deletion is permanent; files are not moved to the desktop trash.
+- Safe mode is enabled by default and uses the desktop Trash integration.
+- Files already inside the Trash cannot be moved into the Trash again.
+- Turning safe mode off permanently deletes files; this cannot be undone.
 - Always review the results and selected paths before confirming deletion.
 - The deletion routine is restricted to regular files found under the scan roots.
-- Symbolic links are not followed during deletion.
+- Symbolic links are not followed during scanning or deletion.
+- Safe mode uses the system Trash integration provided by `send2trash`.
 - The program does not use `sudo`.
 - System cache and temporary directories may contain files currently used by running applications. Removing such files can interrupt those applications or affect their current work.
 - Some system files may be visible but cannot be removed by an unprivileged user. This is expected.
