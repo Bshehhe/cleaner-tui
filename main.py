@@ -1,6 +1,5 @@
 import os
 import stat
-import threading
 import subprocess
 from pathlib import Path
 
@@ -170,7 +169,6 @@ class CleanerApp(App):
         self.stop_event = None
         self.scanning = False
         self.deleting = False
-        self.updating_switches = False
         self.file_sizes = {}
         self.selected = set()
         self.scan_roots = []
@@ -296,7 +294,6 @@ class CleanerApp(App):
         elif action == 'auto_update':
             self.toggle_auto_update()
         elif action == 'restart':
-            launcher = Path(__file__).resolve().parent / 'launch.sh'
             self.exit(result='restart')
         elif action == 'logs':
             self.show_logs()
@@ -322,7 +319,6 @@ class CleanerApp(App):
     def confirm_uninstall(self, confirmed):
         if not confirmed:
             return
-        script = Path(__file__).resolve().parent / 'uninstall.sh'
         self.exit(result='uninstall')
 
     @work(thread=True, exclusive=True)
