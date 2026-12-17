@@ -1,6 +1,7 @@
 import os
 import stat
 import threading
+import subprocess
 from pathlib import Path
 
 from textual import work
@@ -72,6 +73,19 @@ class FileContextMenuScreen(ModalScreen[str | None]):
         self.dismiss(None if event.button.id == "cancel" else event.button.id)
 
 
+class ManagementScreen(ModalScreen[str | None]):
+    CSS = 'ManagementScreen { align: center middle; } #management-box { width: 50; height: auto; padding: 1 2; border: round $primary; background: $surface; } #management-box Button { width: 1fr; margin: 1 0 0 0; }'
+    def compose(self) -> ComposeResult:
+        with Vertical(id='management-box'):
+            yield Static('КЕРУВАННЯ CLEANER TUI')
+            yield Button('Перевірити оновлення', id='update', variant='success')
+            yield Button('Перезапустити', id='restart')
+            yield Button('Показати журнал помилок', id='logs')
+            yield Button('Видалити програму', id='uninstall', variant='error')
+            yield Button('Закрити', id='close')
+    def on_button_pressed(self, event: Button.Pressed):
+        self.dismiss(None if event.button.id == 'close' else event.button.id)
+
 class CleanerApp(App):
     BINDINGS = [("m", "show_context_menu", "Меню файлу"), ("space", "toggle_current", "Вибрати файл")]
     TITLE = "CLEANER TUI"
@@ -139,6 +153,7 @@ class CleanerApp(App):
             with Horizontal(id="controls"):
                 yield Button("▶ СКАНУВАТИ", id="start", variant="success")
                 yield Button("■ STOP", id="stop", variant="error")
+                yield Button("⚙ КЕРУВАННЯ", id="manage")
                 yield Button("⏻ ВИХІД", id="exit")
             with Horizontal(id="delete-controls"):
                 yield Button("ВИДАЛИТИ ВИБРАНЕ", id="delete-selected", variant="warning")
@@ -197,6 +212,8 @@ class CleanerApp(App):
         elif button == "stop" and self.stop_event:
             self.stop_event.set()
             self.set_status("Зупиняю сканування...")
+        elif button == "manage":
+            self.open_management()
         elif button == "exit":
             if self.stop_event:
                 self.stop_event.set()
@@ -206,6 +223,44 @@ class CleanerApp(App):
         elif button == "delete-all":
             self.confirm_delete(False)
 
+
+    def open_management(self):
+        self.push_screen(ManagementScreen(), self.handle_management_action)
+
+    def handle_management_action(self, action):
+        if action == 'update':
+            self.run_update()
+        elif action == 'restart':
+            launcher = Path(__file__).resolve().parent / 'launch.sh'
+            threading.Timer(0.5, lambda: subprocess.Popen(['bash', str(launcher)], start_new_session=True)).start()
+            self.exit()
+        elif action == 'logs':
+            self.show_logs()
+        elif action == 'uninstall':
+            script = Path(__file__).resolve().parent / 'uninstall.sh'
+            threading.Timer(0.5, lambda: subprocess.Popen(['bash', str(script)], start_new_session=True)).start()
+            self.exit()
+
+    @work(thread=True, exclusive=True)
+    def run_update(self):
+        script = Path(__file__).resolve().parent / 'update.sh'
+        try:
+            result = subprocess.run(['bash', str(script)], cwd=script.parent, capture_output=True, text=True, timeout=90)
+            output = (result.stdout + chr(10) + result.stderr).strip()
+        except Exception as error:
+            output = str(error)
+        self.call_from_thread(self.finish_update, output)
+
+    def finish_update(self, output):
+        self.set_status(output.splitlines()[0][:120] if output else 'Перевірку завершено.')
+
+    def show_logs(self):
+        log = Path.home() / '.local/state/cleaner-tui/errors.log'
+        try:
+            content = chr(10).join(log.read_text(encoding='utf-8').splitlines()[-60:])
+        except OSError:
+            content = 'Журнал помилок поки порожній або недоступний.'
+        self.set_status(content[:120].replace(chr(10), ' | '))
 
     def on_select_changed(self, event: Select.Changed):
         if event.value is Select.BLANK:
