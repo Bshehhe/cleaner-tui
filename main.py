@@ -12,24 +12,24 @@ from textual.widgets import Header, Footer, Button, Static, DataTable, Input, Lo
 
 
 FILE_FILTERS = {
-    "all": ("Усі файли", None),
-    "photos": ("Фото", {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".heic", ".heif", ".avif", ".svg", ".raw", ".cr2", ".nef", ".arw", ".dng"}),
-    "videos": ("Відео", {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".wmv", ".flv", ".mpg", ".mpeg", ".3gp", ".ts"}),
-    "audio": ("Аудіо", {".mp3", ".wav", ".flac", ".aac", ".ogg", ".opus", ".m4a", ".wma", ".mid", ".midi"}),
-    "documents": ("Документи", {".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".md", ".xls", ".xlsx", ".ods", ".csv", ".ppt", ".pptx", ".odp"}),
-    "archives": ("Архіви", {".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst", ".tgz"}),
-    "installers": ("Інсталятори", {".deb", ".rpm", ".appimage", ".sh", ".run", ".bin", ".exe", ".msi", ".apk", ".jar", ".flatpak"}),
+    "all": ("All files", None),
+    "photos": ("Images", {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".heic", ".heif", ".avif", ".svg", ".raw", ".cr2", ".nef", ".arw", ".dng"}),
+    "videos": ("Videos", {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".wmv", ".flv", ".mpg", ".mpeg", ".3gp", ".ts"}),
+    "audio": ("Audio", {".mp3", ".wav", ".flac", ".aac", ".ogg", ".opus", ".m4a", ".wma", ".mid", ".midi"}),
+    "documents": ("Documents", {".pdf", ".doc", ".docx", ".odt", ".rtf", ".txt", ".md", ".xls", ".xlsx", ".ods", ".csv", ".ppt", ".pptx", ".odp"}),
+    "archives": ("Archives", {".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst", ".tgz"}),
+    "installers": ("Installers", {".deb", ".rpm", ".appimage", ".sh", ".run", ".bin", ".exe", ".msi", ".apk", ".jar", ".flatpak"}),
 }
 KNOWN_EXTENSIONS = set().union(*(extensions for _, extensions in FILE_FILTERS.values() if extensions))
 
 
 def safe_unlink_under_root(root_fd, relative, device):
-    """Видаляє лише звичайний файл через відкритий дескриптор кореня."""
+    """Deletes only a regular file through an open root directory descriptor."""
     if not relative.parts or any(part in ("", ".", "..") for part in relative.parts):
-        raise ValueError("Некоректний відносний шлях")
+        raise ValueError("Invalid relative path")
 
     if not hasattr(os, "O_NOFOLLOW") or not hasattr(os, "O_DIRECTORY"):
-        raise OSError("Платформа не підтримує безпечний обхід каталогів")
+        raise OSError("This platform does not support safe directory traversal")
 
     nofollow = os.O_NOFOLLOW
     directory_flags = (
@@ -44,16 +44,16 @@ def safe_unlink_under_root(root_fd, relative, device):
             next_fd = os.open(component, directory_flags, dir_fd=parent_fd)
             if os.fstat(next_fd).st_dev != device:
                 os.close(next_fd)
-                raise ValueError("Каталог на іншій файловій системі")
+                raise ValueError("Directory is on a different filesystem")
             os.close(parent_fd)
             parent_fd = next_fd
 
         filename = relative.parts[-1]
         info = os.stat(filename, dir_fd=parent_fd, follow_symlinks=False)
         if not stat.S_ISREG(info.st_mode):
-            raise ValueError("Це не звичайний файл")
+            raise ValueError("Not a regular file")
         if info.st_dev != device:
-            raise ValueError("Файл на іншій файловій системі")
+            raise ValueError("File is on a different filesystem")
 
         os.unlink(filename, dir_fd=parent_fd)
         return info.st_size
@@ -85,8 +85,8 @@ class ConfirmDeleteScreen(ModalScreen[bool]):
         with Vertical(id="confirm-box"):
             yield Static(self.message)
             with Horizontal(id="confirm-buttons"):
-                yield Button("СКАСУВАТИ", id="cancel")
-                yield Button("ТАК, ВИДАЛИТИ", id="confirm", variant="error")
+                yield Button("CANCEL", id="cancel")
+                yield Button("YES, DELETE", id="confirm", variant="error")
 
     def on_button_pressed(self, event: Button.Pressed):
         self.dismiss(event.button.id == "confirm")
@@ -101,10 +101,10 @@ class FileContextMenuScreen(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="file-menu"):
-            yield Static("ДІЇ З ФАЙЛОМ")
-            yield Button("☑  Вибрати / зняти вибір", id="toggle")
-            yield Button("🗑  Видалити цей файл", id="delete", variant="error")
-            yield Button("Закрити", id="cancel")
+            yield Static("FILE ACTIONS")
+            yield Button("☑  Select / deselect", id="toggle")
+            yield Button("🗑  Delete this file", id="delete", variant="error")
+            yield Button("Close", id="cancel")
 
     def on_button_pressed(self, event: Button.Pressed):
         self.dismiss(None if event.button.id == "cancel" else event.button.id)
@@ -118,13 +118,13 @@ class ManagementScreen(ModalScreen[str | None]):
     CSS = 'ManagementScreen { align: center middle; } #management-box { width: 50; height: auto; padding: 1 2; border: round $primary; background: $surface; } #management-box Button { width: 1fr; margin: 1 0 0 0; }'
     def compose(self) -> ComposeResult:
         with Vertical(id='management-box'):
-            yield Static('КЕРУВАННЯ CLEANER TUI')
-            yield Button('Перевірити оновлення зараз', id='update', variant='success')
-            yield Button(('Автоперевірка: УВІМКНЕНА' if self.auto_update else 'Автоперевірка: ВИМКНЕНА'), id='auto_update')
-            yield Button('Перезапустити', id='restart')
-            yield Button('Показати журнал помилок', id='logs')
-            yield Button('Видалити програму', id='uninstall', variant='error')
-            yield Button('Закрити', id='close')
+            yield Static('CLEANER TUI MANAGEMENT')
+            yield Button('Check for updates now', id='update', variant='success')
+            yield Button(('Automatic updates: ON' if self.auto_update else 'Automatic updates: OFF'), id='auto_update')
+            yield Button('Restart', id='restart')
+            yield Button('Show error log', id='logs')
+            yield Button('Uninstall application', id='uninstall', variant='error')
+            yield Button('Close', id='close')
     def on_button_pressed(self, event: Button.Pressed):
         self.dismiss(None if event.button.id == 'close' else event.button.id)
 
@@ -135,14 +135,14 @@ class LogsScreen(ModalScreen[None]):
         self.content = content
     def compose(self) -> ComposeResult:
         with Vertical(id='logs-box'):
-            yield Static('ЖУРНАЛ CLEANER TUI')
+            yield Static('CLEANER TUI LOG')
             yield Static(self.content, markup=False, id='logs-text')
-            yield Button('Закрити', id='close')
+            yield Button('Close', id='close')
     def on_button_pressed(self, event: Button.Pressed):
         self.dismiss()
 
 class CleanerApp(App):
-    BINDINGS = [("m", "show_context_menu", "Меню файлу"), ("space", "toggle_current", "Вибрати файл")]
+    BINDINGS = [("m", "show_context_menu", "File menu"), ("space", "toggle_current", "Select file")]
     TITLE = "CLEANER TUI"
     SUB_TITLE = "File management utility"
 
@@ -180,47 +180,47 @@ class CleanerApp(App):
         yield Header()
         with Vertical(id="top"):
             yield Static("CLEANER TUI  /  FILE CLEANER")
-            yield Static("РЕЖИМ СКАНУВАННЯ")
+            yield Static("SCAN MODE")
             yield Select(
                 [
-                    ("01  Звичайне очищення", "mode1"),
-                    ("02  Системні каталоги", "mode2"),
-                    ("03  Кастомна папка", "mode3"),
+                    ("01  Standard cleanup", "mode1"),
+                    ("02  System locations", "mode2"),
+                    ("03  Custom directory", "mode3"),
                 ],
                 value="mode1", allow_blank=False, id="scan-mode", classes="filter-select",
             )
-            yield Static("ТИП ФАЙЛІВ")
+            yield Static("FILE TYPE")
             yield Select(
-                [(label, key) for key, (label, _) in FILE_FILTERS.items()] + [("Інше", "other")],
+                [(label, key) for key, (label, _) in FILE_FILTERS.items()] + [("Other", "other")],
                 value="all", allow_blank=False, id="file-filter", classes="filter-select",
             )
-            yield Static("ГЛИБИНА СКАНУВАННЯ")
+            yield Static("SCAN DEPTH")
             yield Select(
-                [("1 рівень", "1"), ("2 рівні", "2"), ("3 рівні", "3"), ("5 рівнів", "5"), ("Власна", "custom"), ("Без обмежень", "0")],
+                [("1 level", "1"), ("2 levels", "2"), ("3 levels", "3"), ("5 levels", "5"), ("Custom", "custom"), ("Unlimited", "0")],
                 value="0", allow_blank=False, id="scan-depth", classes="filter-select",
             )
-            yield Input(value="4", placeholder="Кількість рівнів (наприклад, 4)", id="custom-depth", classes="filter-select")
+            yield Input(value="4", placeholder="Depth (for example, 4)", id="custom-depth", classes="filter-select")
             with Horizontal(classes="mode-row"):
-                yield Static("Автопрокрутка таблиці")
+                yield Static("Auto-scroll results")
                 yield Switch(value=True, id="autoscroll")
-            yield Input(placeholder="Шлях до власної папки...", id="custom_path")
+            yield Input(placeholder="Path to custom directory...", id="custom_path")
             with Horizontal(id="controls"):
-                yield Button("▶ СКАНУВАТИ", id="start", variant="success")
+                yield Button("▶ SCAN", id="start", variant="success")
                 yield Button("■ STOP", id="stop", variant="error")
-                yield Button("⚙ КЕРУВАННЯ", id="manage")
-                yield Button("⏻ ВИХІД", id="exit")
+                yield Button("⚙ MANAGEMENT", id="manage")
+                yield Button("⏻ EXIT", id="exit")
             with Horizontal(id="delete-controls"):
-                yield Button("ВИДАЛИТИ ВИБРАНЕ", id="delete-selected", variant="warning")
-                yield Button("ВИДАЛИТИ ВСЕ", id="delete-all", variant="error")
-            yield Static("● ГОТОВИЙ ДО РОБОТИ", id="status")
+                yield Button("DELETE SELECTED", id="delete-selected", variant="warning")
+                yield Button("DELETE ALL", id="delete-all", variant="error")
+            yield Static("● READY", id="status")
             yield LoadingIndicator(id="loader")
-            yield Static("Файлів: 0  |  Вибрано: 0  |  Розмір: 0 B", id="stats")
+            yield Static("Files: 0  |  Selected: 0  |  Size: 0 B", id="stats")
         yield DataTable(id="files")
         yield Footer()
 
     def on_mount(self):
         table = self.query_one("#files", DataTable)
-        self.select_column = table.add_columns("✓", "Шлях до файлу", "Розмір", "Категорія", "Дерево каталогів")[0]
+        self.select_column = table.add_columns("✓", "File path", "Size", "Category", "Directory tree")[0]
         table.cursor_type = "row"
         self.query_one("#loader").display = False
         self.query_one("#custom-depth", Input).display = False
@@ -232,11 +232,11 @@ class CleanerApp(App):
         key = event.key
         focused = self.focused
 
-        # У відкритому Select стрілки мають переміщати варіанти списку.
+        # In an open Select, arrow keys should move through the options.
         if isinstance(focused, Select) and getattr(focused, "expanded", False):
             return
 
-        # У таблиці стрілки рухають курсор між файлами.
+        # In the table, arrow keys move the cursor between files.
         if isinstance(focused, DataTable):
             return
 
@@ -265,7 +265,7 @@ class CleanerApp(App):
             self.start_scan()
         elif button == "stop" and self.stop_event:
             self.stop_event.set()
-            self.set_status("Зупиняю сканування...")
+            self.set_status("Stopping scan...")
         elif button == "manage":
             self.open_management()
         elif button == "exit":
@@ -299,7 +299,7 @@ class CleanerApp(App):
             self.show_logs()
         elif action == 'uninstall':
             self.push_screen(
-                ConfirmDeleteScreen("Буде видалено Cleaner TUI та ярлик. Журнали залишаться. Продовжити?"),
+                ConfirmDeleteScreen("Cleaner TUI and its launcher will be removed. Logs will be kept. Continue?"),
                 self.confirm_uninstall,
             )
 
@@ -311,10 +311,10 @@ class CleanerApp(App):
             temp = config.with_suffix('.tmp')
             temp.write_text('0' if current else '1', encoding='utf-8')
             temp.replace(config)
-            self.set_status('Автоперевірку оновлень вимкнено.' if current else 'Автоперевірку оновлень увімкнено.')
+            self.set_status('Automatic update checks disabled.' if current else 'Automatic update checks enabled.')
             self.open_management()
         except OSError as error:
-            self.set_status(f'Не вдалося зберегти налаштування: {error}')
+            self.set_status(f'Could not save settings: {error}')
 
     def confirm_uninstall(self, confirmed):
         if not confirmed:
@@ -332,8 +332,8 @@ class CleanerApp(App):
         self.call_from_thread(self.finish_update, output)
 
     def finish_update(self, output):
-        self.set_status(output.splitlines()[0][:120] if output else 'Перевірку завершено.')
-        self.push_screen(LogsScreen(output or 'Перевірку завершено.'))
+        self.set_status(output.splitlines()[0][:120] if output else 'Update check completed.')
+        self.push_screen(LogsScreen(output or 'Update check completed.'))
 
     def show_logs(self):
         state_dir = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "cleaner-tui"
@@ -342,11 +342,11 @@ class CleanerApp(App):
             path = state_dir / filename
             try:
                 lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-                body = chr(10).join(lines[-80:]) if lines else "Поки порожньо."
+                body = chr(10).join(lines[-80:]) if lines else "Nothing here yet."
             except FileNotFoundError:
-                body = "Файл журналу ще не створено."
+                body = "The log file has not been created yet."
             except OSError as error:
-                body = f"Не вдалося прочитати: {error}"
+                body = f"Could not read log: {error}"
             sections.append(f"--- {filename} ---" + chr(10) + body)
         self.push_screen(LogsScreen((chr(10) + chr(10)).join(sections)))
 
@@ -369,8 +369,8 @@ class CleanerApp(App):
             self.query_one("#file-filter", Select).value = self.file_filter
             return
         self.file_filter = filter_id
-        label = "Інше" if filter_id == "other" else FILE_FILTERS[filter_id][0]
-        self.set_status(f"Фільтр файлів: {label}")
+        label = "Other" if filter_id == "other" else FILE_FILTERS[filter_id][0]
+        self.set_status(f"File filter: {label}")
 
     def on_mouse_down(self, event: MouseDown):
         if event.button != 3 or self.scanning or self.deleting:
@@ -391,7 +391,7 @@ class CleanerApp(App):
             return
         table = self.query_one("#files", DataTable)
         if table.cursor_row is None or table.row_count == 0:
-            self.set_status("Спочатку вибери файл у таблиці.")
+            self.set_status("Select a file in the table first.")
             return
         try:
             path = str(table.get_row_at(table.cursor_row)[1])
@@ -422,10 +422,10 @@ class CleanerApp(App):
         if size is None:
             return
         message = (
-            "Буде видалено один файл:\n"
+            "The following file will be deleted:\n"
             f"{path}\n"
-            f"Розмір: {format_size(size)}.\n\n"
-            "Операція незворотна. Продовжити?"
+            f"Size: {format_size(size)}.\n\n"
+            "This action cannot be undone. Continue?"
         )
         self.push_screen(
             ConfirmDeleteScreen(message),
@@ -464,7 +464,7 @@ class CleanerApp(App):
         total = sum(self.file_sizes.values())
         selected_size = sum(self.file_sizes.get(p, 0) for p in self.selected)
         self.query_one("#stats", Static).update(
-            f"Файлів: {len(self.file_sizes)}  |  Вибрано: {len(self.selected)} ({format_size(selected_size)})  |  Розмір: {format_size(total)}"
+            f"Файлів: {len(self.file_sizes)}  |  Вибрано: {len(self.selected)} ({format_size(selected_size)})  |  Size: {format_size(total)}"
         )
         self.query_one("#delete-selected").disabled = not self.selected or self.scanning or self.deleting
         self.query_one("#delete-all").disabled = not self.file_sizes or self.scanning or self.deleting
@@ -474,34 +474,34 @@ class CleanerApp(App):
             return
         mode = self.query_one("#scan-mode", Select).value
         if mode not in ("mode1", "mode2", "mode3"):
-            self.set_status("Оберіть режим сканування!")
+            self.set_status("Select a scan mode first.")
             return
         if mode == "mode1":
             paths = [Path.home() / ".cache", Path.home() / ".local/share/Trash/files", Path.home() / ".local/share/Trash/info"]
-            title = "Звичайне очищення"
+            title = "Standard cleanup"
         elif mode == "mode2":
             paths = [Path("/tmp"), Path("/var/tmp"), Path("/var/cache"), Path.home() / ".cache"]
-            title = "Системне сканування"
+            title = "System scan"
         else:
             raw = self.query_one("#custom_path", Input).value.strip()
             if not raw:
-                self.set_status("Вкажи шлях до папки!")
+                self.set_status("Enter a directory path.")
                 return
             path = Path(raw).expanduser()
             try:
                 if not path.is_dir():
-                    self.set_status("Каталог не знайдено!")
+                    self.set_status("Directory not found.")
                     return
             except OSError:
-                self.set_status("Немає доступу до каталогу!")
+                self.set_status("Directory access denied.")
                 return
-            paths, title = [path], "Кастомне сканування"
+            paths, title = [path], "Custom scan"
 
         depth_value = self.query_one("#scan-depth", Select).value
         if depth_value == "custom":
             raw_depth = self.query_one("#custom-depth", Input).value.strip()
             if not raw_depth.isdigit() or int(raw_depth) < 1:
-                self.set_status("Вкажи власну глибину: ціле число від 1.")
+                self.set_status("Enter a custom depth as an integer greater than or equal to 1.")
                 return
             max_depth = int(raw_depth)
         else:
@@ -521,8 +521,8 @@ class CleanerApp(App):
         self.query_one("#scan-depth", Select).disabled = True
         self.query_one("#custom-depth", Input).disabled = True
         filter_id = self.file_filter
-        filter_label = "Інше" if filter_id == "other" else FILE_FILTERS[filter_id][0]
-        self.set_status(f"Сканування: {title} | {filter_label}")
+        filter_label = "Other" if filter_id == "other" else FILE_FILTERS[filter_id][0]
+        self.set_status(f"Scanning: {title} | {filter_label}")
         self.scan_files(paths, title, self.stop_event, filter_id, max_depth)
 
     def add_batch(self, rows, count, total_size):
@@ -533,7 +533,7 @@ class CleanerApp(App):
         if self.query_one("#autoscroll", Switch).value:
             table.scroll_end(animate=False)
         self.update_stats()
-        self.set_status(f"Знайдено файлів: {count}")
+        self.set_status(f"Files found: {count}")
 
     @work(thread=True, exclusive=True)
     def scan_files(self, paths, title, stop_event, filter_id, max_depth):
@@ -561,7 +561,7 @@ class CleanerApp(App):
                 dirs.sort()
                 files.sort()
                 current_depth = len(Path(current).relative_to(root).parts)
-                # Рівень 1 = лише вміст кореневої папки; рівень 2 додає її підпапки.
+                # Level 1 scans only the root directory contents; level 2 also scans its subdirectories.
                 if max_depth and current_depth >= max_depth - 1:
                     dirs[:] = []
                 if stop_event.is_set():
@@ -603,23 +603,23 @@ class CleanerApp(App):
                     count += 1
                     total_size += size
                     if "Trash" in path.parts:
-                        category = "Кошик"
+                        category = "Trash"
                     elif str(path).startswith("/var/"):
-                        category = "Системний кеш"
+                        category = "System cache"
                     elif suffix in FILE_FILTERS["photos"][1]:
-                        category = "Фото"
+                        category = "Images"
                     elif suffix in FILE_FILTERS["videos"][1]:
-                        category = "Відео"
+                        category = "Videos"
                     elif suffix in FILE_FILTERS["audio"][1]:
-                        category = "Аудіо"
+                        category = "Audio"
                     elif suffix in FILE_FILTERS["documents"][1]:
-                        category = "Документ"
+                        category = "Document"
                     elif suffix in FILE_FILTERS["archives"][1]:
-                        category = "Архів"
+                        category = "Archive"
                     elif suffix in FILE_FILTERS["installers"][1]:
-                        category = "Інсталятор"
+                        category = "Installer"
                     else:
-                        category = "Інший файл"
+                        category = "Other file"
                     relative = path.relative_to(root)
                     tree_label = "  " * (len(relative.parts) - 1) + ("└── " if name == files[-1] else "├── ") + name
                     batch.append((str(path), size, category, tree_label))
@@ -643,8 +643,8 @@ class CleanerApp(App):
         self.query_one("#scan-mode", Select).disabled = False
         self.query_one("#scan-depth", Select).disabled = False
         self.query_one("#custom-depth", Input).disabled = False
-        status = "СКАНУВАННЯ ЗУПИНЕНО" if stopped else "СКАНУВАННЯ ЗАВЕРШЕНО"
-        self.set_status(f"{status} | {title} | Помилок доступу: {errors}")
+        status = "SCAN STOPPED" if stopped else "SCAN COMPLETE"
+        self.set_status(f"{status} | {title} | Access errors: {errors}")
         self.update_stats()
 
     def confirm_delete(self, selected_only):
@@ -652,15 +652,15 @@ class CleanerApp(App):
             return
         paths = sorted(self.selected if selected_only else self.file_sizes.keys())
         if not paths:
-            self.set_status("Немає файлів для видалення.")
+            self.set_status("No files to delete.")
             return
         total = sum(self.file_sizes.get(p, 0) for p in paths)
-        scope = "вибрані файли" if selected_only else "УСІ файли зі списку"
+        scope = "selected files" if selected_only else "ALL files in the list"
         message = (
-            f"Буде видалено {len(paths)} файл(ів): {scope}.\n"
-            f"Загальний розмір: {format_size(total)}.\n\n"
-            "Видаляються лише звичайні файли всередині каталогів сканування. "
-            "Операція незворотна. Продовжити?"
+            f"Files to be deleted: {len(paths)} файл(ів): {scope}.\n"
+            f"Total size: {format_size(total)}.\n\n"
+            "Only regular files inside the scan directories will be deleted. "
+            "This action cannot be undone. Continue?"
         )
         self.push_screen(ConfirmDeleteScreen(message), lambda ok: self.begin_delete(paths) if ok else None)
 
@@ -671,7 +671,7 @@ class CleanerApp(App):
         self.query_one("#start").disabled = True
         self.query_one("#delete-selected").disabled = True
         self.query_one("#delete-all").disabled = True
-        self.set_status("Видалення файлів...")
+        self.set_status("Deleting files...")
         self.delete_files(paths, list(self.scan_roots))
 
     @work(thread=True, exclusive=True)
@@ -679,7 +679,7 @@ class CleanerApp(App):
         deleted, freed, errors = [], 0, []
         root_handles = []
 
-        # Обхід через файлові дескриптори не дозволяє symlink перенаправити видалення.
+        # Directory traversal through file descriptors prevents symlinks from redirecting deletion.
         for item in roots:
             try:
                 root = Path(item).resolve(strict=True)
@@ -713,7 +713,7 @@ class CleanerApp(App):
                             continue
 
                     if match is None:
-                        raise ValueError("Файл поза каталогами сканування")
+                        raise ValueError("File is outside the scan directories")
 
                     relative, device, root_fd = match
                     size = safe_unlink_under_root(root_fd, relative, device)
@@ -736,7 +736,7 @@ class CleanerApp(App):
                 with log_path.open("a", encoding="utf-8") as log:
                     log.write("\n".join(deleted) + "\n")
             except OSError as error:
-                errors.append(f"Не вдалося записати журнал: {error}")
+                errors.append(f"Could not write log: {error}")
         self.call_from_thread(self.finish_delete, deleted, freed, errors)
 
     def finish_delete(self, deleted, freed, errors):
@@ -752,7 +752,7 @@ class CleanerApp(App):
         self.query_one("#start").disabled = False
         self.update_stats()
         self.set_status(
-            f"Видалено: {len(deleted)} | Звільнено: {format_size(freed)} | Помилок: {len(errors)}"
+            f"Deleted: {len(deleted)} | Freed: {format_size(freed)} | Errors: {len(errors)}"
         )
         if errors:
             state_dir = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
