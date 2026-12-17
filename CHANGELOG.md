@@ -1,32 +1,30 @@
-# Історія змін
+# Changelog
 
-## Контекстне меню файлів
+All notable project changes are documented here.
 
-- Додано контекстне меню файлу через правий клік або клавішу `M`.
-- Через меню можна вибрати файл, зняти вибір або перейти до підтвердження видалення одного файлу.
-- Прибрано окрему кнопку вибору рядка.
+## Unreleased
 
-## Фільтри типів файлів
+### Added
+- File context menu accessible by right-click or the `M` key.
+- File-type filters for images, videos, audio, documents, archives, installers, and other files.
+- Selection of individual files and bulk selection.
+- Confirmation before deleting selected files.
+- File deletion logs and error logs.
+- Selected-file count and total selected size.
 
-- Додано окремі фільтри для фото, відео, аудіо, документів, архівів, інсталяторів та інших файлів.
-- Фільтр застосовується під час сканування, а видалення працює лише зі знайденим списком.
+### Safety
+- Restrict deletion to regular files located under the scan roots.
+- Reject symbolic-link traversal and parent-directory traversal.
+- Check filesystem device boundaries before deletion.
 
+### Maintenance
+- Add automated safety tests and GitHub Actions checks for Python 3.11–3.14.
+- Improve installer, updater, launcher, and uninstaller behavior.
 
-## Очищення файлів
+## Initial implementation
 
-- Додано вибір окремих файлів у таблиці.
-- Додано видалення вибраних файлів або всього списку після окремого підтвердження.
-- Додано перевірки перед видаленням: лише звичайні файли, лише всередині просканованих каталогів, без переходу за символічними посиланнями та на інші файлові системи.
-- Додано журнал видалених файлів і журнал помилок.
-- Додано підрахунок кількості вибраних файлів та їхнього розміру.
-
-## Перший реліз — 2026-12-16
-
-Перший стабільний реліз Cleaner TUI.
-
-- Три режими сканування.
-- Таблиця файлів із розміром і категорією.
-- Перемикач автопрокрутки.
-- Фонове сканування та зупинка процесу.
-- Кнопка виходу.
-- Скрипт оновлення та запуску через GitHub.
+- Three scan modes.
+- File results table with paths, sizes, and categories.
+- Configurable scan depth and automatic scrolling.
+- Background scanning with a stop control.
+- Update and application-management controls.
