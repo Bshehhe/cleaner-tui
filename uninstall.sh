@@ -12,7 +12,7 @@ if [[ "${1:-}" != "--yes" ]]; then
     printf 'Logs in %s will be kept.\n' "$LOG_DIR"
     read -r -p 'Continue? [y/N] ' answer
     case "$answer" in
-        y|Y|так|ТАК) ;;
+        y|Y|yes|YES) ;;
         *) echo "Cancelled."; exit 0 ;;
     esac
 fi
