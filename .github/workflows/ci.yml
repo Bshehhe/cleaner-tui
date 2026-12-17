@@ -18,6 +18,8 @@ jobs:
         run: git config --global init.defaultObjectFormat sha256
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
