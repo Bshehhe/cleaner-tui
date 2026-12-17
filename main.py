@@ -74,11 +74,16 @@ class FileContextMenuScreen(ModalScreen[str | None]):
 
 
 class ManagementScreen(ModalScreen[str | None]):
+    def __init__(self, auto_update: bool):
+        super().__init__()
+        self.auto_update = auto_update
+
     CSS = 'ManagementScreen { align: center middle; } #management-box { width: 50; height: auto; padding: 1 2; border: round $primary; background: $surface; } #management-box Button { width: 1fr; margin: 1 0 0 0; }'
     def compose(self) -> ComposeResult:
         with Vertical(id='management-box'):
             yield Static('КЕРУВАННЯ CLEANER TUI')
-            yield Button('Перевірити оновлення', id='update', variant='success')
+            yield Button('Перевірити оновлення зараз', id='update', variant='success')
+            yield Button(('Автоперевірка: УВІМКНЕНА' if self.auto_update else 'Автоперевірка: ВИМКНЕНА'), id='auto_update')
             yield Button('Перезапустити', id='restart')
             yield Button('Показати журнал помилок', id='logs')
             yield Button('Видалити програму', id='uninstall', variant='error')
@@ -94,7 +99,7 @@ class LogsScreen(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         with Vertical(id='logs-box'):
             yield Static('ЖУРНАЛ CLEANER TUI')
-            yield Static(self.content, id='logs-text')
+            yield Static(self.content, markup=False, id='logs-text')
             yield Button('Закрити', id='close')
     def on_button_pressed(self, event: Button.Pressed):
         self.dismiss()
@@ -238,11 +243,15 @@ class CleanerApp(App):
 
 
     def open_management(self):
-        self.push_screen(ManagementScreen(), self.handle_management_action)
+        config = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "cleaner-tui" / "auto-update"
+        auto_update = not config.exists() or config.read_text(encoding="utf-8").strip() != "0"
+        self.push_screen(ManagementScreen(auto_update), self.handle_management_action)
 
     def handle_management_action(self, action):
         if action == 'update':
             self.run_update()
+        elif action == 'auto_update':
+            self.toggle_auto_update()
         elif action == 'restart':
             launcher = Path(__file__).resolve().parent / 'launch.sh'
             threading.Timer(0.5, lambda: subprocess.Popen(['bash', str(launcher)], start_new_session=True)).start()
@@ -254,6 +263,19 @@ class CleanerApp(App):
                 ConfirmDeleteScreen("Буде видалено Cleaner TUI та ярлик. Журнали залишаться. Продовжити?"),
                 self.confirm_uninstall,
             )
+
+    def toggle_auto_update(self):
+        config = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) / 'cleaner-tui' / 'auto-update'
+        current = not config.exists() or config.read_text(encoding='utf-8').strip() != '0'
+        try:
+            config.parent.mkdir(parents=True, exist_ok=True)
+            temp = config.with_suffix('.tmp')
+            temp.write_text('0' if current else '1', encoding='utf-8')
+            temp.replace(config)
+            self.set_status('Автоперевірку оновлень вимкнено.' if current else 'Автоперевірку оновлень увімкнено.')
+            self.open_management()
+        except OSError as error:
+            self.set_status(f'Не вдалося зберегти налаштування: {error}')
 
     def confirm_uninstall(self, confirmed):
         if not confirmed:
