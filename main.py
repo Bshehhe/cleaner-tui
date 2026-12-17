@@ -86,6 +86,19 @@ class ManagementScreen(ModalScreen[str | None]):
     def on_button_pressed(self, event: Button.Pressed):
         self.dismiss(None if event.button.id == 'close' else event.button.id)
 
+class LogsScreen(ModalScreen[None]):
+    CSS = 'LogsScreen { align: center middle; } #logs-box { width: 90%; height: 85%; padding: 1 2; border: round $primary; background: $surface; } #logs-text { height: 1fr; overflow-y: auto; } #logs-box Button { width: 20; margin-top: 1; }'
+    def __init__(self, content: str):
+        super().__init__()
+        self.content = content
+    def compose(self) -> ComposeResult:
+        with Vertical(id='logs-box'):
+            yield Static('ЖУРНАЛ CLEANER TUI')
+            yield Static(self.content, id='logs-text')
+            yield Button('Закрити', id='close')
+    def on_button_pressed(self, event: Button.Pressed):
+        self.dismiss()
+
 class CleanerApp(App):
     BINDINGS = [("m", "show_context_menu", "Меню файлу"), ("space", "toggle_current", "Вибрати файл")]
     TITLE = "CLEANER TUI"
@@ -237,9 +250,17 @@ class CleanerApp(App):
         elif action == 'logs':
             self.show_logs()
         elif action == 'uninstall':
-            script = Path(__file__).resolve().parent / 'uninstall.sh'
-            threading.Timer(0.5, lambda: subprocess.Popen(['bash', str(script)], start_new_session=True)).start()
-            self.exit()
+            self.push_screen(
+                ConfirmDeleteScreen("Буде видалено Cleaner TUI та ярлик. Журнали залишаться. Продовжити?"),
+                self.confirm_uninstall,
+            )
+
+    def confirm_uninstall(self, confirmed):
+        if not confirmed:
+            return
+        script = Path(__file__).resolve().parent / 'uninstall.sh'
+        threading.Timer(0.5, lambda: subprocess.Popen(['bash', str(script)], start_new_session=True)).start()
+        self.exit()
 
     @work(thread=True, exclusive=True)
     def run_update(self):
@@ -255,12 +276,19 @@ class CleanerApp(App):
         self.set_status(output.splitlines()[0][:120] if output else 'Перевірку завершено.')
 
     def show_logs(self):
-        log = Path.home() / '.local/state/cleaner-tui/errors.log'
-        try:
-            content = chr(10).join(log.read_text(encoding='utf-8').splitlines()[-60:])
-        except OSError:
-            content = 'Журнал помилок поки порожній або недоступний.'
-        self.set_status(content[:120].replace(chr(10), ' | '))
+        state_dir = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "cleaner-tui"
+        sections = []
+        for filename in ("errors.log", "deletions.log"):
+            path = state_dir / filename
+            try:
+                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                body = chr(10).join(lines[-80:]) if lines else "Поки порожньо."
+            except FileNotFoundError:
+                body = "Файл журналу ще не створено."
+            except OSError as error:
+                body = f"Не вдалося прочитати: {error}"
+            sections.append(f"--- {filename} ---" + chr(10) + body)
+        self.push_screen(LogsScreen((chr(10) + chr(10)).join(sections)))
 
     def on_select_changed(self, event: Select.Changed):
         if event.value is Select.BLANK:
