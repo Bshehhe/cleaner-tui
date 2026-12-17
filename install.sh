@@ -41,6 +41,7 @@ APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/cleaner-tui/app"
 exec "$APP_DIR/launch.sh" "$@"
 LAUNCHER
 chmod 755 "$APP_LAUNCHER"
+chmod 755 "$APP_DIR/launch.sh" "$APP_DIR/update.sh" "$APP_DIR/uninstall.sh"
 
 cat > "$DESKTOP_FILE" <<DESKTOP
 [Desktop Entry]
