@@ -180,7 +180,14 @@ class CleanerApp(App):
 
     CSS = """
     Screen { background: #10151c; }
-    #top { height: auto; border: round #398b70; padding: 1 2; margin: 1; }
+    #top {
+        height: auto;
+        max-height: 45%;
+        overflow-y: auto;
+        border: round #398b70;
+        padding: 1 2;
+        margin: 1;
+    }
     .mode-row { height: 3; padding: 0 1; border-bottom: solid #283b40; }
     .mode-row Static { width: 1fr; content-align: left middle; }
     Switch { margin-left: 2; }
@@ -192,7 +199,12 @@ class CleanerApp(App):
     Select:focus { border: round #69d6a8; }
     #status { height: 2; color: #69d6a8; padding: 0 1; }
     #stats { height: 2; padding: 0 1; }
-    #files { height: 1fr; border: round #398b70; margin: 0 1; }
+    #files {
+        height: 1fr;
+        min-height: 8;
+        border: round #398b70;
+        margin: 0 1;
+    }
     #loader { height: 1; }
     """
 
