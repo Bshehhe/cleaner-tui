@@ -1,7 +1,10 @@
 import os
 import stat
 import subprocess
+import threading
 from pathlib import Path
+
+from send2trash import send2trash
 
 from textual import work
 from textual.events import MouseDown
@@ -61,6 +64,35 @@ def safe_unlink_under_root(root_fd, relative, device):
         os.close(parent_fd)
 
 
+def move_to_trash_under_root(root, path, device):
+    """Move one regular file under root to the desktop trash."""
+    root = Path(root).resolve(strict=True)
+    path = Path(path)
+    try:
+        relative = path.relative_to(root)
+    except ValueError as error:
+        raise ValueError("File is outside the scan directory") from error
+    if not relative.parts or any(part in ("", ".", "..") for part in relative.parts):
+        raise ValueError("Invalid relative path")
+
+    trash_base = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "Trash"
+    for trash_subdir in (trash_base / "files", trash_base / "info"):
+        try:
+            path.relative_to(trash_subdir.resolve(strict=False))
+        except ValueError:
+            continue
+        raise ValueError("File is already in the Trash")
+
+    info = os.lstat(path)
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError("Not a regular file")
+    if info.st_dev != device:
+        raise ValueError("File is on a different filesystem")
+    path.resolve(strict=True).relative_to(root)
+    send2trash(str(path))
+    return info.st_size
+
+
 def format_size(size):
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if size < 1024:
@@ -86,7 +118,7 @@ class ConfirmDeleteScreen(ModalScreen[bool]):
             yield Static(self.message)
             with Horizontal(id="confirm-buttons"):
                 yield Button("CANCEL", id="cancel")
-                yield Button("YES, DELETE", id="confirm", variant="error")
+                yield Button("CONFIRM", id="confirm", variant="error")
 
     def on_button_pressed(self, event: Button.Pressed):
         self.dismiss(event.button.id == "confirm")
@@ -175,6 +207,7 @@ class CleanerApp(App):
         self.select_column = None
         self.file_filter = 'all'
         self.scan_mode = "mode1"
+        self.safe_mode = True
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -203,6 +236,9 @@ class CleanerApp(App):
             with Horizontal(classes="mode-row"):
                 yield Static("Auto-scroll results")
                 yield Switch(value=True, id="autoscroll")
+            with Horizontal(classes="mode-row"):
+                yield Static("Safe mode (move files to Trash)")
+                yield Switch(value=True, id="safemode")
             yield Input(placeholder="Path to custom directory...", id="custom_path")
             with Horizontal(id="controls"):
                 yield Button("▶ SCAN", id="start", variant="success")
@@ -258,6 +294,11 @@ class CleanerApp(App):
     def on_switch_changed(self, event: Switch.Changed):
         if event.switch.id == "autoscroll":
             return
+        if event.switch.id == "safemode":
+            if self.deleting:
+                event.switch.value = self.safe_mode
+                return
+            self.safe_mode = event.value
 
     def on_button_pressed(self, event: Button.Pressed):
         button = event.button.id
@@ -422,10 +463,10 @@ class CleanerApp(App):
         if size is None:
             return
         message = (
-            "The following file will be deleted:\n"
-            f"{path}\n"
-            f"Size: {format_size(size)}.\n\n"
-            "This action cannot be undone. Continue?"
+            ("The following file will be moved to the Trash:\n" if self.safe_mode else "The following file will be permanently deleted:\n")
+            + f"{path}\n"
+            + f"Size: {format_size(size)}.\n\n"
+            + ("You can usually restore it from the Trash. Continue?" if self.safe_mode else "This action cannot be undone. Continue?")
         )
         self.push_screen(
             ConfirmDeleteScreen(message),
@@ -656,11 +697,13 @@ class CleanerApp(App):
             return
         total = sum(self.file_sizes.get(p, 0) for p in paths)
         scope = "selected files" if selected_only else "ALL files in the list"
+        action = "moved to the desktop Trash" if self.safe_mode else "permanently deleted"
+        warning = "You can usually restore these files from the Trash." if self.safe_mode else "This action cannot be undone."
         message = (
-            f"Files to be deleted: {len(paths)}: {scope}.\n"
+            f"Files to be {action}: {len(paths)} ({scope}).\n"
             f"Total size: {format_size(total)}.\n\n"
-            "Only regular files inside the scan directories will be deleted. "
-            "This action cannot be undone. Continue?"
+            "Only regular files inside the scan directories are eligible. "
+            f"{warning} Continue?"
         )
         self.push_screen(ConfirmDeleteScreen(message), lambda ok: self.begin_delete(paths) if ok else None)
 
@@ -671,11 +714,12 @@ class CleanerApp(App):
         self.query_one("#start").disabled = True
         self.query_one("#delete-selected").disabled = True
         self.query_one("#delete-all").disabled = True
-        self.set_status("Deleting files...")
-        self.delete_files(paths, list(self.scan_roots))
+        self.set_status("Moving files to Trash..." if self.safe_mode else "Permanently deleting files...")
+        self.query_one("#safemode", Switch).disabled = True
+        self.delete_files(paths, list(self.scan_roots), self.safe_mode)
 
     @work(thread=True, exclusive=True)
-    def delete_files(self, paths, roots):
+    def delete_files(self, paths, roots, safe_mode):
         deleted, freed, errors = [], 0, []
         root_handles = []
 
@@ -716,7 +760,10 @@ class CleanerApp(App):
                         raise ValueError("File is outside the scan directories")
 
                     relative, device, root_fd = match
-                    size = safe_unlink_under_root(root_fd, relative, device)
+                    if safe_mode:
+                        size = move_to_trash_under_root(root, path, device)
+                    else:
+                        size = safe_unlink_under_root(root_fd, relative, device)
                     deleted.append(raw_path)
                     freed += size
 
@@ -750,9 +797,11 @@ class CleanerApp(App):
                 pass
         self.deleting = False
         self.query_one("#start").disabled = False
+        self.query_one("#safemode", Switch).disabled = False
+        action = "Moved to Trash" if self.safe_mode else "Permanently deleted"
         self.update_stats()
         self.set_status(
-            f"Deleted: {len(deleted)} | Freed: {format_size(freed)} | Errors: {len(errors)}"
+            f"{action}: {len(deleted)} | Size: {format_size(freed)} | Errors: {len(errors)}"
         )
         if errors:
             state_dir = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
