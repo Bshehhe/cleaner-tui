@@ -101,5 +101,17 @@ class SafeUnlinkTests(unittest.TestCase):
             move_to_trash_under_root(self.root, target, self.device)
         trash.assert_not_called()
 
+    @patch("main.send2trash")
+    def test_safe_mode_rejects_files_already_in_trash(self, trash):
+        data_home = self.root / "xdg-data"
+        trash_root = data_home / "Trash" / "files"
+        trash_root.mkdir(parents=True)
+        trashed_file = trash_root / "already-there.txt"
+        trashed_file.write_text("trash", encoding="utf-8")
+        with patch.dict(os.environ, {"XDG_DATA_HOME": str(data_home)}):
+            with self.assertRaises(ValueError):
+                move_to_trash_under_root(trash_root, trashed_file, self.device)
+        trash.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
