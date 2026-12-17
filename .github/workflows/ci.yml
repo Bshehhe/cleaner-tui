@@ -33,4 +33,4 @@ jobs:
       - name: Run safety tests
         run: python -m unittest discover -s tests -v
       - name: Check shell syntax
-        run: bash -n install.sh launch.sh update.sh uninstall.sh
+        run: bash -n install.sh launch.sh update.sh uninstall.sh packaging/build-deb.sh docker/launch.sh docker/update.sh docker/uninstall.sh
