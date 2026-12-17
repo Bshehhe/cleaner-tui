@@ -13,6 +13,7 @@ fail() { printf 'Помилка: %s\n' "$*" >&2; exit 1; }
 
 command -v git >/dev/null 2>&1 || fail "потрібен Git."
 command -v python3 >/dev/null 2>&1 || fail "потрібен Python 3."
+python3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" || fail "потрібен Python 3.10 або новіший."
 
 if [[ -e "$APP_DIR" && ! -d "$APP_DIR/.git" ]]; then
     fail "$APP_DIR вже існує, але це не Git-репозиторій. Нічого не змінено."
