@@ -53,9 +53,16 @@ if ! git merge --ff-only "$REMOTE_REF"; then
 fi
 
 if ! .venv/bin/python -m pip install --timeout 15 --retries 1 -r requirements.txt; then
-    echo "Залежності не встановилися. Повертаю попередню версію."
-    git reset --hard "$OLD_HEAD"
-    .venv/bin/python -m pip install -r requirements.txt || true
+    echo "Залежності не встановилися. Повертаю попередню версію коду."
+    if ! git reset --hard "$OLD_HEAD"; then
+        echo "КРИТИЧНО: не вдалося повернути попередній код. Потрібне ручне відновлення."
+        exit 1
+    fi
+    if ! .venv/bin/python -m pip install --timeout 15 --retries 1 -r requirements.txt; then
+        echo "Код повернуто, але залежності не вдалося відновити. Запусти install.sh повторно."
+        exit 1
+    fi
+    echo "Попередню версію коду та залежностей відновлено."
     exit 0
 fi
 
