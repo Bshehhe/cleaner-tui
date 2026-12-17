@@ -10,7 +10,7 @@ if [[ ! -x "$APP_DIR/.venv/bin/python" ]]; then
 fi
 
 if [[ -x "$APP_DIR/update.sh" ]]; then
-    "$APP_DIR/update.sh" || printf 'Перевірка оновлень завершилася помилкою. Запускаю встановлену версію.\n'
+    bash "$APP_DIR/update.sh" || printf 'Перевірка оновлень завершилася помилкою. Запускаю встановлену версію.\n'
 fi
 
 exec "$APP_DIR/.venv/bin/python" "$APP_DIR/main.py"
