@@ -518,7 +518,9 @@ class CleanerApp(App):
             self.set_status("Select a scan mode first.")
             return
         if mode == "mode1":
-            paths = [Path.home() / ".cache", Path.home() / ".local/share/Trash/files", Path.home() / ".local/share/Trash/info"]
+            paths = [Path.home() / ".cache"]
+            if not self.safe_mode:
+                paths.extend([Path.home() / ".local/share/Trash/files", Path.home() / ".local/share/Trash/info"])
             title = "Standard cleanup"
         elif mode == "mode2":
             paths = [Path("/tmp"), Path("/var/tmp"), Path("/var/cache"), Path.home() / ".cache"]
