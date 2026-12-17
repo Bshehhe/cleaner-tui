@@ -57,6 +57,8 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [deb]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Download Debian package
         uses: actions/download-artifact@v4
@@ -72,10 +74,15 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [deb, docker]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Configure SHA-256 Git repository support
         run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@v4
+      - name: Set lowercase image name
+        run: echo "IMAGE_NAME=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/cleaner-tui" >> "$GITHUB_ENV"
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
       - name: Log in to GitHub Container Registry
@@ -90,5 +97,5 @@ jobs:
           context: .
           push: true
           tags: |
-            ghcr.io/${{ github.repository_owner }}/cleaner-tui:latest
-            ghcr.io/${{ github.repository_owner }}/cleaner-tui:${{ github.ref_name }}
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ github.ref_name }}
