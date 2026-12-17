@@ -153,4 +153,4 @@ The automated safety tests and CI checks pass. A full manual user-interface test
 
 ## License
 
-No license has been selected yet. Until a license is added to this repository, do not assume that the project is licensed for redistribution or modification.
+Cleaner TUI is licensed under the [MIT License](LICENSE). You may use, copy, modify, merge, publish, distribute, sublicense, and sell copies of the software, subject to the conditions in the license.
