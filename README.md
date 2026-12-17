@@ -31,7 +31,7 @@ Cleaner TUI scans selected locations, lets you filter and review matching files,
 - Python `venv` support
 - Internet access for the initial installation and updates
 
-The one-line installation command below also requires `curl`.
+The one-line source installer below also requires `curl`. Debian packages include the Python dependencies, and Docker images include the runtime and dependencies.
 
 ## Installation
 
@@ -51,6 +51,43 @@ The installer clones the project into:
 It creates an isolated Python virtual environment, installs the required dependency, adds a launcher at `~/.local/bin/cleaner-tui-launch`, and creates an application-menu entry for the current user.
 
 If `~/.local/bin` is not in your `PATH`, use the full launcher path.
+
+#### Debian package
+
+Download the latest `.deb` from the repository's GitHub Actions package artifact or a published release, then install it with:
+
+```bash
+sudo apt install ./cleaner-tui_VERSION_all.deb
+```
+
+The package includes its Python dependencies under `/opt/cleaner-tui/vendor`; it does not need a network connection to install those dependencies. APT manages updates and removal.
+
+### Docker
+
+Build the image locally:
+
+```bash
+docker build -t cleaner-tui .
+```
+
+Run it with your home directory and an optional folder to scan mounted into the container:
+
+```bash
+docker run --rm -it \
+  --user "$(id -u):$(id -g)" \
+  -e HOME=/host-home \
+  -v "$HOME:/host-home" \
+  -v "$HOME/Downloads:/scan" \
+  cleaner-tui
+```
+
+Choose `/scan` in Custom directory mode. The mounted home directory makes the user's cache and Trash available to the container. The container does not receive access to host system directories such as `/var/cache`; System locations mode therefore refers to the container, not the host. Only mount folders you intend the cleaner to access.
+
+A published image is available from GitHub Container Registry after a version tag is published:
+
+```bash
+docker pull ghcr.io/bshehhe/cleaner-tui:latest
+```
 
 ### Launch
 
@@ -72,13 +109,15 @@ Automatic update checks can be disabled from the application's **Management** me
 
 ## Uninstallation
 
-Use **Management → Uninstall** inside the application and confirm the action.
+For the source installer, use **Management → Uninstall** and confirm. It removes the installed app, launcher, menu entry, icon, settings, cache and logs. Your separate source checkout is left untouched.
 
-The uninstaller removes the application files, launcher, and desktop entry. Logs are intentionally retained in:
+For the Debian package, use:
 
-```text
-~/.local/state/cleaner-tui/
+```bash
+sudo apt remove --purge cleaner-tui
 ```
+
+For Docker, stop and remove the container; remove the image separately if it is no longer needed.
 
 ## Scan modes
 
