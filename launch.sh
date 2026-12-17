@@ -16,7 +16,7 @@ if [[ -f "$AUTO_UPDATE_FILE" ]]; then
     AUTO_UPDATE="$(cat "$AUTO_UPDATE_FILE" 2>/dev/null || printf '1')"
 fi
 
-if [[ "$AUTO_UPDATE" != "0" && -x "$APP_DIR/update.sh" ]]; then
+if [[ "$AUTO_UPDATE" != "0" && -f "$APP_DIR/update.sh" ]]; then
     bash "$APP_DIR/update.sh" || printf 'Перевірка оновлень завершилася помилкою. Запускаю встановлену версію.\n'
 fi
 
