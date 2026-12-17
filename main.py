@@ -464,7 +464,7 @@ class CleanerApp(App):
         total = sum(self.file_sizes.values())
         selected_size = sum(self.file_sizes.get(p, 0) for p in self.selected)
         self.query_one("#stats", Static).update(
-            f"Файлів: {len(self.file_sizes)}  |  Вибрано: {len(self.selected)} ({format_size(selected_size)})  |  Size: {format_size(total)}"
+            f"Files: {len(self.file_sizes)}  |  Selected: {len(self.selected)} ({format_size(selected_size)})  |  Size: {format_size(total)}"
         )
         self.query_one("#delete-selected").disabled = not self.selected or self.scanning or self.deleting
         self.query_one("#delete-all").disabled = not self.file_sizes or self.scanning or self.deleting
@@ -657,7 +657,7 @@ class CleanerApp(App):
         total = sum(self.file_sizes.get(p, 0) for p in paths)
         scope = "selected files" if selected_only else "ALL files in the list"
         message = (
-            f"Files to be deleted: {len(paths)} файл(ів): {scope}.\n"
+            f"Files to be deleted: {len(paths)}: {scope}.\n"
             f"Total size: {format_size(total)}.\n\n"
             "Only regular files inside the scan directories will be deleted. "
             "This action cannot be undone. Continue?"
