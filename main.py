@@ -254,8 +254,7 @@ class CleanerApp(App):
             self.toggle_auto_update()
         elif action == 'restart':
             launcher = Path(__file__).resolve().parent / 'launch.sh'
-            threading.Timer(0.5, lambda: subprocess.Popen(['bash', str(launcher)], start_new_session=True)).start()
-            self.exit()
+            self.exit(result='restart')
         elif action == 'logs':
             self.show_logs()
         elif action == 'uninstall':
@@ -281,8 +280,7 @@ class CleanerApp(App):
         if not confirmed:
             return
         script = Path(__file__).resolve().parent / 'uninstall.sh'
-        threading.Timer(0.5, lambda: subprocess.Popen(['bash', str(script)], start_new_session=False)).start()
-        self.exit()
+        self.exit(result='uninstall')
 
     @work(thread=True, exclusive=True)
     def run_update(self):
@@ -715,4 +713,10 @@ class CleanerApp(App):
 
 
 if __name__ == "__main__":
-    CleanerApp().run()
+    result = CleanerApp().run()
+    if result == "restart":
+        launcher = Path(__file__).resolve().parent / "launch.sh"
+        os.execv("/bin/bash", ["/bin/bash", str(launcher)])
+    elif result == "uninstall":
+        script = Path(__file__).resolve().parent / "uninstall.sh"
+        os.execv("/bin/bash", ["/bin/bash", str(script), "--yes"])
