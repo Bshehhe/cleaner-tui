@@ -274,6 +274,7 @@ class CleanerApp(App):
 
     def finish_update(self, output):
         self.set_status(output.splitlines()[0][:120] if output else 'Перевірку завершено.')
+        self.push_screen(LogsScreen(output or 'Перевірку завершено.'))
 
     def show_logs(self):
         state_dir = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "cleaner-tui"
