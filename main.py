@@ -242,10 +242,15 @@ class CleanerApp(App):
             self.confirm_delete(False)
 
 
-    def open_management(self):
+    def auto_update_enabled(self):
         config = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "cleaner-tui" / "auto-update"
-        auto_update = not config.exists() or config.read_text(encoding="utf-8").strip() != "0"
-        self.push_screen(ManagementScreen(auto_update), self.handle_management_action)
+        try:
+            return not config.exists() or config.read_text(encoding="utf-8").strip() != "0"
+        except OSError:
+            return True
+
+    def open_management(self):
+        self.push_screen(ManagementScreen(self.auto_update_enabled()), self.handle_management_action)
 
     def handle_management_action(self, action):
         if action == 'update':
@@ -265,7 +270,7 @@ class CleanerApp(App):
 
     def toggle_auto_update(self):
         config = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) / 'cleaner-tui' / 'auto-update'
-        current = not config.exists() or config.read_text(encoding='utf-8').strip() != '0'
+        current = self.auto_update_enabled()
         try:
             config.parent.mkdir(parents=True, exist_ok=True)
             temp = config.with_suffix('.tmp')
@@ -678,7 +683,8 @@ class CleanerApp(App):
                 errors.append(f"{raw_path}: {error}")
 
         if deleted:
-            log_path = Path.home() / ".local/state/cleaner-tui/deletions.log"
+            state_dir = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
+            log_path = state_dir / "cleaner-tui" / "deletions.log"
             try:
                 log_path.parent.mkdir(parents=True, exist_ok=True)
                 with log_path.open("a", encoding="utf-8") as log:
@@ -703,7 +709,8 @@ class CleanerApp(App):
             f"Видалено: {len(deleted)} | Звільнено: {format_size(freed)} | Помилок: {len(errors)}"
         )
         if errors:
-            log_path = Path.home() / ".local/state/cleaner-tui/errors.log"
+            state_dir = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
+            log_path = state_dir / "cleaner-tui" / "errors.log"
             try:
                 log_path.parent.mkdir(parents=True, exist_ok=True)
                 with log_path.open("a", encoding="utf-8") as log:
