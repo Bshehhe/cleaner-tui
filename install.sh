@@ -8,6 +8,8 @@ BIN_DIR="${HOME}/.local/bin"
 APP_LAUNCHER="$BIN_DIR/cleaner-tui-launch"
 DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 DESKTOP_FILE="$DESKTOP_DIR/cleaner-tui.desktop"
+ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+ICON_FILE="$ICON_DIR/cleaner-tui.svg"
 
 fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
@@ -19,7 +21,7 @@ if [[ -e "$APP_DIR" && ! -d "$APP_DIR/.git" ]]; then
     fail "$APP_DIR already exists but is not a Git repository. No changes were made."
 fi
 
-mkdir -p "$BASE_DIR" "$BIN_DIR" "$DESKTOP_DIR"
+mkdir -p "$BASE_DIR" "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
 
 if [[ -d "$APP_DIR/.git" ]]; then
     printf 'Existing installation found. Updating it...\n'
@@ -41,6 +43,8 @@ set -u
 APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/cleaner-tui/app"
 exec bash "$APP_DIR/launch.sh" "$@"
 LAUNCHER
+cp "$APP_DIR/assets/cleaner-tui-logo.svg" "$ICON_FILE"
+chmod 644 "$ICON_FILE"
 chmod 755 "$APP_LAUNCHER"
 chmod 755 "$APP_DIR/launch.sh" "$APP_DIR/update.sh" "$APP_DIR/uninstall.sh"
 
@@ -51,7 +55,7 @@ Type=Application
 Name=Cleaner TUI
 Comment=Scan and clean files
 Exec="$APP_LAUNCHER"
-Icon=utilities-terminal
+Icon=cleaner-tui
 Terminal=true
 Categories=Utility;System;
 StartupNotify=true
