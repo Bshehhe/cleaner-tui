@@ -93,6 +93,25 @@ def move_to_trash_under_root(root, path, device):
     return info.st_size
 
 
+def self_cleanup_size(path):
+    """Calculate regular-file bytes under a cache directory without following symlinks."""
+    total = 0
+    for current, dirs, files in os.walk(path, topdown=True, followlinks=False):
+        dirs[:] = [
+            name for name in dirs
+            if not (Path(current) / name).is_symlink()
+        ]
+        for name in files:
+            candidate = Path(current) / name
+            try:
+                info = os.lstat(candidate)
+                if stat.S_ISREG(info.st_mode):
+                    total += info.st_size
+            except OSError:
+                continue
+    return total
+
+
 def format_size(size):
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if size < 1024:
@@ -142,6 +161,47 @@ class FileContextMenuScreen(ModalScreen[str | None]):
         self.dismiss(None if event.button.id == "cancel" else event.button.id)
 
 
+class SelfCleanupScreen(ModalScreen[bool]):
+    CSS = """
+    SelfCleanupScreen { align: center middle; background: $background 70%; }
+    #self-cleanup-box { width: 90%; height: 85%; padding: 1 2; border: round $primary; background: $surface; }
+    #self-cleanup-preview { height: 1fr; overflow-y: auto; }
+    #self-cleanup-buttons { height: 3; align: center middle; }
+    #self-cleanup-buttons Button { width: 1fr; margin: 0 1; }
+    """
+
+    def __init__(self, targets):
+        super().__init__()
+        self.targets = targets
+
+    def compose(self) -> ComposeResult:
+        total = sum(size for _, size in self.targets)
+        with Vertical(id="self-cleanup-box"):
+            yield Static("CLEANER TUI SELF-CLEANUP")
+            if self.targets:
+                yield Static(
+                    f"Found {len(self.targets)} safe-to-remove cache/temp items. "
+                    f"Total: {format_size(total)}.\n"
+                    "The items below will be moved to the desktop Trash."
+                )
+                lines = [
+                    f"{format_size(size):>10}  {path.name}"
+                    for path, size in self.targets[:150]
+                ]
+                if len(self.targets) > 150:
+                    lines.append(f"... and {len(self.targets) - 150} more items")
+                yield Static("\\n".join(lines), markup=False, id="self-cleanup-preview")
+            else:
+                yield Static("Nothing to clean. No temporary files or application caches were found.")
+                yield Static("", id="self-cleanup-preview")
+            with Horizontal(id="self-cleanup-buttons"):
+                yield Button("MOVE TO TRASH", id="clean", variant="warning", disabled=not self.targets)
+                yield Button("CANCEL", id="cancel")
+
+    def on_button_pressed(self, event: Button.Pressed):
+        self.dismiss(event.button.id == "clean")
+
+
 class ManagementScreen(ModalScreen[str | None]):
     def __init__(self, auto_update: bool):
         super().__init__()
@@ -155,6 +215,7 @@ class ManagementScreen(ModalScreen[str | None]):
             yield Button(('Automatic updates: ON' if self.auto_update else 'Automatic updates: OFF'), id='auto_update')
             yield Button('Restart', id='restart')
             yield Button('Show error log', id='logs')
+            yield Button('Clean application files', id='clean_app', variant='warning')
             yield Button('Uninstall application', id='uninstall', variant='error')
             yield Button('Close', id='close')
     def on_button_pressed(self, event: Button.Pressed):
@@ -350,11 +411,111 @@ class CleanerApp(App):
             self.exit(result='restart')
         elif action == 'logs':
             self.show_logs()
+        elif action == 'clean_app':
+            self.open_self_cleanup()
         elif action == 'uninstall':
             self.push_screen(
                 ConfirmDeleteScreen("Cleaner TUI and its launcher will be removed. Logs will be kept. Continue?"),
                 self.confirm_uninstall,
             )
+
+    def find_self_cleanup_targets(self):
+        """Find disposable app-local caches and temporary files only."""
+        root = Path(__file__).resolve().parent
+        cache_dirs = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+        temp_suffixes = {".pyc", ".pyo", ".tmp", ".temp", ".bak", ".old"}
+        targets = []
+
+        for current, dirs, files in os.walk(root, topdown=True, followlinks=False):
+            dirs.sort()
+            files.sort()
+            current_path = Path(current)
+            kept_dirs = []
+            for name in dirs:
+                candidate = current_path / name
+                if name in {".git", ".venv"} or candidate.is_symlink():
+                    continue
+                if name in cache_dirs:
+                    targets.append((candidate, self_cleanup_size(candidate)))
+                else:
+                    kept_dirs.append(name)
+            dirs[:] = kept_dirs
+
+            for name in files:
+                candidate = current_path / name
+                try:
+                    info = os.lstat(candidate)
+                except OSError:
+                    continue
+                if stat.S_ISREG(info.st_mode) and candidate.suffix.lower() in temp_suffixes:
+                    targets.append((candidate, info.st_size))
+
+        return sorted(targets, key=lambda item: str(item[0]))
+
+    def open_self_cleanup(self):
+        if self.scanning or self.deleting:
+            self.set_status("Wait until the current operation finishes.")
+            return
+        targets = self.find_self_cleanup_targets()
+        self.push_screen(
+            SelfCleanupScreen(targets),
+            lambda confirmed: self.confirm_self_cleanup(targets) if confirmed else None,
+        )
+
+    def confirm_self_cleanup(self, targets):
+        if not targets:
+            return
+        total = sum(size for _, size in targets)
+        message = (
+            f"Move {len(targets)} application cache/temp items "
+            f"({format_size(total)}) to the desktop Trash?\\n\\n"
+            "The virtual environment, Git repository, settings and logs are excluded."
+        )
+        self.push_screen(
+            ConfirmDeleteScreen(message),
+            lambda confirmed: self.run_self_cleanup(targets) if confirmed else None,
+        )
+
+    @work(thread=True, exclusive=True)
+    def run_self_cleanup(self, targets):
+        root = Path(__file__).resolve().parent
+        moved = 0
+        freed = 0
+        errors = []
+        for path, _size in targets:
+            try:
+                path = Path(path)
+                path.relative_to(root)
+                info = os.lstat(path)
+                if stat.S_ISLNK(info.st_mode):
+                    raise ValueError("Symbolic links are not eligible")
+                if not (stat.S_ISDIR(info.st_mode) or stat.S_ISREG(info.st_mode)):
+                    raise ValueError("Not a regular file or directory")
+                resolved = path.resolve(strict=True)
+                resolved.relative_to(root)
+                send2trash(str(path))
+                moved += 1
+                freed += _size
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError) as error:
+                errors.append(f"{path}: {error}")
+
+        self.call_from_thread(self.finish_self_cleanup, moved, freed, errors)
+
+    def finish_self_cleanup(self, moved, freed, errors):
+        self.set_status(
+            f"Application cleanup: {moved} items moved to Trash | "
+            f"{format_size(freed)} | Errors: {len(errors)}"
+        )
+        if errors:
+            state_dir = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "cleaner-tui"
+            try:
+                state_dir.mkdir(parents=True, exist_ok=True)
+                with (state_dir / "errors.log").open("a", encoding="utf-8") as log:
+                    log.write("\\n".join(errors) + "\\n")
+            except OSError:
+                pass
 
     def toggle_auto_update(self):
         config = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) / 'cleaner-tui' / 'auto-update'
