@@ -3,7 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from main import safe_unlink_under_root
+from unittest.mock import patch
+
+from main import safe_unlink_under_root, move_to_trash_under_root
 
 
 class SafeUnlinkTests(unittest.TestCase):
@@ -71,6 +73,33 @@ class SafeUnlinkTests(unittest.TestCase):
 
         self.assertEqual(target.read_text(encoding="utf-8"), "keep")
 
+
+    @patch("main.send2trash")
+    def test_safe_mode_sends_regular_file_to_trash(self, trash):
+        file_path = self.root / "restore-me.txt"
+        file_path.write_text("restore", encoding="utf-8")
+        size = move_to_trash_under_root(self.root, file_path, self.device)
+        self.assertEqual(size, 7)
+        trash.assert_called_once_with(str(file_path))
+
+    @patch("main.send2trash")
+    def test_safe_mode_rejects_symlink(self, trash):
+        target = self.outside_root / "keep.txt"
+        target.write_text("keep", encoding="utf-8")
+        link = self.root / "link.txt"
+        link.symlink_to(target)
+        with self.assertRaises(ValueError):
+            move_to_trash_under_root(self.root, link, self.device)
+        trash.assert_not_called()
+        self.assertEqual(target.read_text(encoding="utf-8"), "keep")
+
+    @patch("main.send2trash")
+    def test_safe_mode_rejects_file_outside_root(self, trash):
+        target = self.outside_root / "keep.txt"
+        target.write_text("keep", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            move_to_trash_under_root(self.root, target, self.device)
+        trash.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()
