@@ -13,7 +13,7 @@ fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
 command -v git >/dev/null 2>&1 || fail "Git is required."
 command -v python3 >/dev/null 2>&1 || fail "Python 3 is required."
-python3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" || fail "Python 3 is required.10 або новіший."
+python3 -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)" || fail "Python 3.10 or newer is required."
 
 if [[ -e "$APP_DIR" && ! -d "$APP_DIR/.git" ]]; then
     fail "$APP_DIR already exists but is not a Git repository. No changes were made."
@@ -49,7 +49,7 @@ cat > "$DESKTOP_FILE" <<DESKTOP
 Version=1.0
 Type=Application
 Name=Cleaner TUI
-Comment=Пошук та очищення файлів
+Comment=Scan and clean files
 Exec="$APP_LAUNCHER"
 Icon=utilities-terminal
 Terminal=true
