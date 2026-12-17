@@ -5,7 +5,7 @@ APP_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 cd "$APP_DIR" || exit 1
 
 if [[ ! -x "$APP_DIR/.venv/bin/python" ]]; then
-    printf 'Cleaner TUI: не знайдено віртуальне середовище. Запусти install.sh повторно.\n' >&2
+    printf 'Cleaner TUI: virtual environment not found. Run install.sh again.\n' >&2
     exit 1
 fi
 
@@ -17,7 +17,7 @@ if [[ -f "$AUTO_UPDATE_FILE" ]]; then
 fi
 
 if [[ "$AUTO_UPDATE" != "0" && -f "$APP_DIR/update.sh" ]]; then
-    bash "$APP_DIR/update.sh" || printf 'Перевірка оновлень завершилася помилкою. Запускаю встановлену версію.\n'
+    bash "$APP_DIR/update.sh" || printf 'Update check failed. Starting the installed version.\n'
 fi
 
 exec "$APP_DIR/.venv/bin/python" "$APP_DIR/main.py"
