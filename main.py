@@ -643,44 +643,74 @@ class CleanerApp(App):
     @work(thread=True, exclusive=True)
     def delete_files(self, paths, roots):
         deleted, freed, errors = [], 0, []
-        resolved_roots = []
+        root_handles = []
+
+        # Обхід через файлові дескриптори не дозволяє symlink перенаправити видалення.
         for item in roots:
             try:
                 root = Path(item).resolve(strict=True)
-                if root.is_dir():
-                    resolved_roots.append((root, root.stat().st_dev))
+                if not root.is_dir():
+                    continue
+                device = root.stat().st_dev
+                flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
+                root_fd = os.open(root, flags)
+                root_handles.append((root, device, root_fd))
             except OSError:
                 continue
 
-        for raw_path in paths:
-            path = Path(raw_path)
-            try:
-                match = None
-                for root, device in resolved_roots:
-                    try:
-                        path.relative_to(root)
-                        match = (root, device)
-                        break
-                    except ValueError:
-                        continue
-                if match is None:
-                    raise ValueError("Файл поза каталогами сканування")
-                root, device = match
-                parent = path.parent.resolve(strict=True)
-                parent.relative_to(root)
-                info = os.lstat(path)
-                if not stat.S_ISREG(info.st_mode):
-                    raise ValueError("Це не звичайний файл")
-                if info.st_dev != device or parent.stat().st_dev != device:
-                    raise ValueError("Інша файлова система")
-                size = info.st_size
-                path.unlink()
-                deleted.append(raw_path)
-                freed += size
-            except FileNotFoundError:
-                deleted.append(raw_path)
-            except (OSError, ValueError) as error:
-                errors.append(f"{raw_path}: {error}")
+        try:
+            for raw_path in paths:
+                path = Path(raw_path)
+                parent_fd = None
+                try:
+                    match = None
+                    for root, device, root_fd in root_handles:
+                        try:
+                            relative = path.relative_to(root)
+                            if not relative.parts or any(part in ("", ".", "..") for part in relative.parts):
+                                continue
+                            match = (relative, device, root_fd)
+                            break
+                        except ValueError:
+                            continue
+
+                    if match is None:
+                        raise ValueError("Файл поза каталогами сканування")
+
+                    relative, device, root_fd = match
+                    nofollow = getattr(os, "O_NOFOLLOW", 0)
+                    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0) | nofollow
+                    parent_fd = os.dup(root_fd)
+
+                    for component in relative.parts[:-1]:
+                        next_fd = os.open(component, directory_flags, dir_fd=parent_fd)
+                        if os.fstat(next_fd).st_dev != device:
+                            os.close(next_fd)
+                            raise ValueError("Каталог на іншій файловій системі")
+                        os.close(parent_fd)
+                        parent_fd = next_fd
+
+                    filename = relative.parts[-1]
+                    info = os.stat(filename, dir_fd=parent_fd, follow_symlinks=False)
+                    if not stat.S_ISREG(info.st_mode):
+                        raise ValueError("Це не звичайний файл")
+                    if info.st_dev != device:
+                        raise ValueError("Файл на іншій файловій системі")
+
+                    os.unlink(filename, dir_fd=parent_fd)
+                    deleted.append(raw_path)
+                    freed += info.st_size
+
+                except FileNotFoundError:
+                    continue
+                except (OSError, ValueError) as error:
+                    errors.append(f"{raw_path}: {error}")
+                finally:
+                    if parent_fd is not None:
+                        os.close(parent_fd)
+        finally:
+            for _, _, root_fd in root_handles:
+                os.close(root_fd)
 
         if deleted:
             state_dir = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state")))
