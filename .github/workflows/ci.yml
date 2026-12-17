@@ -14,6 +14,8 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
+      - name: Configure SHA-256 Git repository support
+        run: git config --global init.defaultObjectFormat sha256
       - name: Checkout
         uses: actions/checkout@v4
       - name: Set up Python
