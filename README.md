@@ -1,76 +1,150 @@
 # Cleaner TUI
 
-Cleaner TUI — термінальна програма для пошуку файлів у вибраних каталогах Linux та їх очищення.
+A terminal-based file scanner and cleaner for Linux, built with [Textual](https://github.com/Textualize/textual).
 
-## Можливості
+Cleaner TUI scans selected locations, lets you filter and review matching files, and removes only the files you explicitly select and confirm.
 
-- Три режими: звичайне очищення, системні каталоги та власна папка.
-- Фільтри: усі файли, фото, відео, аудіо, документи, архіви, інсталятори та інші.
-- Налаштовувана глибина сканування та автопрокрутка результатів.
-- Контекстне меню файлу через правий клік або клавішу `M`.
-- Вибір окремих файлів або всього результату.
-- Фонове сканування з можливістю зупинки.
-- Меню керування: ручна перевірка оновлень, автоперевірка, перезапуск, журнали та видалення програми.
-- Без прав адміністратора та без використання `sudo`.
+> **Warning:** File deletion is permanent. Review the selected paths carefully before confirming.
 
-## Вимоги
+## Features
 
-- Linux.
-- Python 3.10 або новіший.
-- Git.
-- `curl` для команди встановлення нижче.
-- Підтримка Python `venv`.
-- Підключення до інтернету для першого встановлення та завантаження оновлень.
+- Three scan modes: standard cleanup, system temporary/cache locations, and a custom directory.
+- File-type filters for images, videos, audio, documents, archives, installers, and other files.
+- Configurable scan depth, including unlimited depth.
+- Live results table with file paths, sizes, and categories.
+- Optional automatic scrolling while scanning.
+- Background scanning with a stop control.
+- Per-file selection and bulk selection.
+- Context menu available by right-click or the `M` key.
+- Separate confirmation before deleting selected files.
+- Update controls, optional automatic update checks, application restart, logs, and uninstall controls.
+- Runs as the current user and does not require `sudo`.
 
-## Встановлення
+## Requirements
 
-Завантаж інсталятор і запусти його:
+- Linux
+- Python 3.10 or newer
+- Git
+- Python `venv` support
+- Internet access for the initial installation and updates
+
+The one-line installation command below also requires `curl`.
+
+## Installation
+
+Open a terminal and run:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/Bshehhe/cleaner-tui/main/install.sh
 bash install.sh
 ```
 
-Інсталятор створює ізольоване Python-середовище та ярлик **Cleaner TUI** у меню програм. Програма встановлюється лише для поточного користувача.
+The installer clones the project into:
 
-Запуск із термінала:
+```text
+~/.local/share/cleaner-tui/app
+```
+
+It creates an isolated Python virtual environment, installs the required dependency, adds a launcher at `~/.local/bin/cleaner-tui-launch`, and creates an application-menu entry for the current user.
+
+If `~/.local/bin` is not in your `PATH`, use the full launcher path.
+
+### Launch
+
+From a terminal:
 
 ```bash
 ~/.local/bin/cleaner-tui-launch
 ```
 
-## Оновлення та робота офлайн
+You can also start **Cleaner TUI** from your desktop environment's application menu.
 
-За замовчуванням перед запуском програма перевіряє оновлення. Якщо GitHub недоступний, запускається встановлена версія. Автоматичну перевірку можна вимкнути в меню **Керування**.
+## Updating
 
-Оновлення застосовуються лише через fast-forward. Якщо встановлення залежностей після оновлення не вдається, скрипт намагається повернути попередню версію коду.
+By default, Cleaner TUI checks GitHub for updates before starting. If the network or GitHub is unavailable, it continues with the currently installed version.
 
-## Видалення
+Updates are applied only when Git can perform a fast-forward update. If dependency installation fails after the code update, the updater attempts to restore the previous code revision and its dependencies.
 
-Відкрий **Керування → Видалити програму** та підтвердь дію. Журнали в `~/.local/state/cleaner-tui/` залишаються.
+Automatic update checks can be disabled from the application's **Management** menu. You can also trigger an update check manually from there.
 
-## Безпека та важливі зауваження
+## Uninstallation
 
-- Видалення файлів незворотне. Перед підтвердженням уважно перевір список.
-- Програма видаляє лише звичайні файли всередині каталогів сканування.
-- Символічні посилання не обходяться; видалення виконується через файлові дескриптори з перевіркою каталогів.
-- Програма не використовує `sudo` і не обходить права доступу.
-- Режим системних каталогів може показувати файли, які поточний користувач не має права видаляти.
-- Не очищуй кеш активних програм, якщо не розумієш наслідків.
+Use **Management → Uninstall** inside the application and confirm the action.
 
-## Перевірки розробки
+The uninstaller removes the application files, launcher, and desktop entry. Logs are intentionally retained in:
 
-Тести безпеки та перевірка синтаксису запускаються GitHub Actions для Python 3.11–3.14.
+```text
+~/.local/state/cleaner-tui/
+```
 
-Локально:
+## Scan modes
+
+- **Standard cleanup:** scans the user's cache and trash locations.
+- **System locations:** scans selected temporary and cache directories such as `/tmp`, `/var/tmp`, `/var/cache`, and the user's cache.
+- **Custom directory:** scans a directory selected by the user.
+
+Access permissions depend on the current account. Cleaner TUI does not elevate privileges, and it does not attempt to bypass filesystem permissions.
+
+## Safety notes
+
+- Deletion is permanent; files are not moved to the desktop trash.
+- Always review the results and selected paths before confirming deletion.
+- The deletion routine is restricted to regular files found under the scan roots.
+- Symbolic links are not followed during deletion.
+- The program does not use `sudo`.
+- System cache and temporary directories may contain files currently used by running applications. Removing such files can interrupt those applications or affect their current work.
+- Some system files may be visible but cannot be removed by an unprivileged user. This is expected.
+
+## Logs
+
+Application logs are stored under:
+
+```text
+~/.local/state/cleaner-tui/
+```
+
+The exact location follows the XDG Base Directory specification when `XDG_STATE_HOME` is set.
+
+## Development and tests
+
+Clone the repository:
 
 ```bash
-python3 -m pip install -r requirements.txt
-python3 -m compileall -q main.py tests
-python3 -m unittest discover -s tests -v
+git clone https://github.com/Bshehhe/cleaner-tui.git
+cd cleaner-tui
+```
+
+Create a virtual environment and install dependencies:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+Run the application:
+
+```bash
+.venv/bin/python main.py
+```
+
+Run the automated checks:
+
+```bash
+.venv/bin/python -m compileall -q main.py tests
+.venv/bin/python -m unittest discover -s tests -v
 bash -n install.sh launch.sh update.sh uninstall.sh
 ```
 
-## Залежності
+GitHub Actions runs the compile, safety-test, and shell-syntax checks with Python 3.11, 3.12, 3.13, and 3.14.
 
-- [Textual](https://github.com/Textualize/textual), версія 8.x.
+## Dependency
+
+- [Textual](https://github.com/Textualize/textual), constrained to the 8.x series.
+
+## Project status
+
+The automated safety tests and CI checks pass. A full manual user-interface test on a clean Linux installation is still required before calling a release stable.
+
+## License
+
+No license has been selected yet. Until a license is added to this repository, do not assume that the project is licensed for redistribution or modification.
