@@ -91,7 +91,7 @@ Access permissions depend on the current account. Cleaner TUI does not elevate p
 ## Safety notes
 
 - Safe mode is enabled by default and uses the desktop Trash integration.
-- Files already inside the Trash cannot be moved into the Trash again.
+- In safe mode, existing Trash contents are excluded from the standard cleanup scan to avoid trying to trash them twice. Disable safe mode to scan the Trash for permanent emptying.
 - Turning safe mode off permanently deletes files; this cannot be undone.
 - Always review the results and selected paths before confirming deletion.
 - The deletion routine is restricted to regular files found under the scan roots.
