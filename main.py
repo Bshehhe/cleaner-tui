@@ -24,6 +24,41 @@ FILE_FILTERS = {
 KNOWN_EXTENSIONS = set().union(*(extensions for _, extensions in FILE_FILTERS.values() if extensions))
 
 
+def safe_unlink_under_root(root_fd, relative, device):
+    """Видаляє лише звичайний файл через відкритий дескриптор кореня."""
+    if not relative.parts or any(part in ("", ".", "..") for part in relative.parts):
+        raise ValueError("Некоректний відносний шлях")
+
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    directory_flags = (
+        os.O_RDONLY
+        | getattr(os, "O_DIRECTORY", 0)
+        | getattr(os, "O_CLOEXEC", 0)
+        | nofollow
+    )
+    parent_fd = os.dup(root_fd)
+    try:
+        for component in relative.parts[:-1]:
+            next_fd = os.open(component, directory_flags, dir_fd=parent_fd)
+            if os.fstat(next_fd).st_dev != device:
+                os.close(next_fd)
+                raise ValueError("Каталог на іншій файловій системі")
+            os.close(parent_fd)
+            parent_fd = next_fd
+
+        filename = relative.parts[-1]
+        info = os.stat(filename, dir_fd=parent_fd, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("Це не звичайний файл")
+        if info.st_dev != device:
+            raise ValueError("Файл на іншій файловій системі")
+
+        os.unlink(filename, dir_fd=parent_fd)
+        return info.st_size
+    finally:
+        os.close(parent_fd)
+
+
 def format_size(size):
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if size < 1024:
@@ -678,28 +713,9 @@ class CleanerApp(App):
                         raise ValueError("Файл поза каталогами сканування")
 
                     relative, device, root_fd = match
-                    nofollow = getattr(os, "O_NOFOLLOW", 0)
-                    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0) | nofollow
-                    parent_fd = os.dup(root_fd)
-
-                    for component in relative.parts[:-1]:
-                        next_fd = os.open(component, directory_flags, dir_fd=parent_fd)
-                        if os.fstat(next_fd).st_dev != device:
-                            os.close(next_fd)
-                            raise ValueError("Каталог на іншій файловій системі")
-                        os.close(parent_fd)
-                        parent_fd = next_fd
-
-                    filename = relative.parts[-1]
-                    info = os.stat(filename, dir_fd=parent_fd, follow_symlinks=False)
-                    if not stat.S_ISREG(info.st_mode):
-                        raise ValueError("Це не звичайний файл")
-                    if info.st_dev != device:
-                        raise ValueError("Файл на іншій файловій системі")
-
-                    os.unlink(filename, dir_fd=parent_fd)
+                    size = safe_unlink_under_root(root_fd, relative, device)
                     deleted.append(raw_path)
-                    freed += info.st_size
+                    freed += size
 
                 except FileNotFoundError:
                     continue
