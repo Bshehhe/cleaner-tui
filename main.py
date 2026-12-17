@@ -281,7 +281,7 @@ class CleanerApp(App):
         if not confirmed:
             return
         script = Path(__file__).resolve().parent / 'uninstall.sh'
-        threading.Timer(0.5, lambda: subprocess.Popen(['bash', str(script)], start_new_session=True)).start()
+        threading.Timer(0.5, lambda: subprocess.Popen(['bash', str(script)], start_new_session=False)).start()
         self.exit()
 
     @work(thread=True, exclusive=True)
