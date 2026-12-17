@@ -574,9 +574,16 @@ class CleanerApp(App):
             self.file_sizes[path] = size
             table.add_row("☐", path, format_size(size), category, tree_label, key=path)
         if self.query_one("#autoscroll", Switch).value:
-            table.scroll_end(animate=False)
+            self.call_after_refresh(self.scroll_files_to_bottom)
         self.update_stats()
         self.set_status(f"Files found: {count}")
+
+    def scroll_files_to_bottom(self):
+        """Scroll the results table after Textual has laid out newly added rows."""
+        if not self.is_mounted or not self.query_one("#autoscroll", Switch).value:
+            return
+        table = self.query_one("#files", DataTable)
+        table.scroll_end(animate=False)
 
     @work(thread=True, exclusive=True)
     def scan_files(self, paths, title, stop_event, filter_id, max_depth):
