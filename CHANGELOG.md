@@ -5,6 +5,10 @@ All notable project changes are documented here.
 ## Unreleased
 
 ### Added
+- Safe mode, enabled by default, moves selected files to the desktop Trash.
+- An SVG application logo, also installed as the desktop application icon.
+
+### Added
 - File context menu accessible by right-click or the `M` key.
 - File-type filters for images, videos, audio, documents, archives, installers, and other files.
 - Selection of individual files and bulk selection.
