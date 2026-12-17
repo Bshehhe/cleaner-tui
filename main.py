@@ -751,7 +751,7 @@ class CleanerApp(App):
                             relative = path.relative_to(root)
                             if not relative.parts or any(part in ("", ".", "..") for part in relative.parts):
                                 continue
-                            match = (relative, device, root_fd)
+                            match = (root, relative, device, root_fd)
                             break
                         except ValueError:
                             continue
@@ -759,7 +759,7 @@ class CleanerApp(App):
                     if match is None:
                         raise ValueError("File is outside the scan directories")
 
-                    relative, device, root_fd = match
+                    root, relative, device, root_fd = match
                     if safe_mode:
                         size = move_to_trash_under_root(root, path, device)
                     else:
