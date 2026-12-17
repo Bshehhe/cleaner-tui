@@ -52,7 +52,7 @@ if ! git merge --ff-only "$REMOTE_REF"; then
     exit 0
 fi
 
-if ! .venv/bin/python -m pip install -r requirements.txt; then
+if ! .venv/bin/python -m pip install --timeout 15 --retries 1 -r requirements.txt; then
     echo "Залежності не встановилися. Повертаю попередню версію."
     git reset --hard "$OLD_HEAD"
     .venv/bin/python -m pip install -r requirements.txt || true
