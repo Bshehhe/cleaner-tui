@@ -2,8 +2,7 @@
 set -Eeuo pipefail
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
-VERSION="${1:-$(python3 -c 'import re; from pathlib import Path; p=Path("main.py").read_text(); m=re.search(r"VERSION\s*=\s*[\"\x27]([^\"]+)", p); print(m.group(1) if m else "0.1.0")' 2>/dev/null || true)}"
-VERSION="${VERSION:-0.1.0}"
+VERSION="${1:-0.1.0}"
 ARCH="all"
 PACKAGE="cleaner-tui"
 BUILD_ROOT="$ROOT/build/deb"
@@ -87,5 +86,6 @@ exit 0
 POSTINST
 chmod 755 "$STAGE/DEBIAN/postinst"
 
+mkdir -p "$OUTPUT"
 dpkg-deb --root-owner-group --build "$STAGE" "$OUTPUT/${PACKAGE}_${VERSION}_${ARCH}.deb"
 echo "Built: $OUTPUT/${PACKAGE}_${VERSION}_${ARCH}.deb"
