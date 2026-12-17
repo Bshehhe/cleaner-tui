@@ -1,6 +1,6 @@
 # Cleaner TUI
 
-<p align="center"><img src="assets/cleaner-tui-logo.png" alt="Cleaner TUI logo" width="220"></p>
+<p align="center"><img src="assets/cleaner-tui-logo.svg" alt="Cleaner TUI logo" width="220"></p>
 
 A terminal-based file scanner and cleaner for Linux, built with [Textual](https://github.com/Textualize/textual).
 
