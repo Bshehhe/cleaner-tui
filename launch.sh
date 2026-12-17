@@ -9,7 +9,14 @@ if [[ ! -x "$APP_DIR/.venv/bin/python" ]]; then
     exit 1
 fi
 
-if [[ -x "$APP_DIR/update.sh" ]]; then
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cleaner-tui"
+AUTO_UPDATE_FILE="$CONFIG_DIR/auto-update"
+AUTO_UPDATE="1"
+if [[ -f "$AUTO_UPDATE_FILE" ]]; then
+    AUTO_UPDATE="$(cat "$AUTO_UPDATE_FILE" 2>/dev/null || printf '1')"
+fi
+
+if [[ "$AUTO_UPDATE" != "0" && -x "$APP_DIR/update.sh" ]]; then
     bash "$APP_DIR/update.sh" || printf 'Перевірка оновлень завершилася помилкою. Запускаю встановлену версію.\n'
 fi
 
