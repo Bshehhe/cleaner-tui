@@ -177,7 +177,7 @@ class SelfCleanupScreen(ModalScreen[bool]):
     def compose(self) -> ComposeResult:
         total = sum(size for _, size in self.targets)
         with Vertical(id="self-cleanup-box"):
-            yield Static("CLEANER TUI SELF-CLEANUP")
+            yield Static("MULTIBOX / CLEANER SELF-CLEANUP")
             if self.targets:
                 yield Static(
                     f"Found {len(self.targets)} safe-to-remove cache/temp items. "
@@ -210,7 +210,7 @@ class ManagementScreen(ModalScreen[str | None]):
     CSS = 'ManagementScreen { align: center middle; } #management-box { width: 50; height: auto; padding: 1 2; border: round $primary; background: $surface; } #management-box Button { width: 1fr; margin: 1 0 0 0; }'
     def compose(self) -> ComposeResult:
         with Vertical(id='management-box'):
-            yield Static('CLEANER TUI MANAGEMENT')
+            yield Static('MULTIBOX / CLEANER SETTINGS')
             yield Button('Check for updates now', id='update', variant='success')
             yield Button(('Automatic updates: ON' if self.auto_update else 'Automatic updates: OFF'), id='auto_update')
             yield Button('Restart', id='restart')
@@ -228,16 +228,89 @@ class LogsScreen(ModalScreen[None]):
         self.content = content
     def compose(self) -> ComposeResult:
         with Vertical(id='logs-box'):
-            yield Static('CLEANER TUI LOG')
+            yield Static('MULTIBOX / CLEANER LOG')
             yield Static(self.content, markup=False, id='logs-text')
             yield Button('Close', id='close')
     def on_button_pressed(self, event: Button.Pressed):
         self.dismiss()
 
+class HomeScreen(ModalScreen[str | None]):
+    """First screen shown by Multibox. Cleaner remains the only available tool."""
+
+    CSS = """
+    HomeScreen {
+        align: center middle;
+        background: #10151c;
+    }
+    #home-shell {
+        width: 76;
+        max-width: 92%;
+        height: auto;
+        padding: 2 3;
+        border: round #398b70;
+        background: #17232b;
+    }
+    #home-brand {
+        height: 3;
+        content-align: center middle;
+        text-style: bold;
+        color: #d9eee7;
+    }
+    #home-tagline {
+        height: 2;
+        content-align: center middle;
+        color: #9aada8;
+        margin-bottom: 2;
+    }
+    #tool-card {
+        height: auto;
+        padding: 1 2;
+        border: round #398b70;
+        background: #101c22;
+    }
+    #tool-name {
+        text-style: bold;
+        color: #69d6a8;
+    }
+    #tool-description {
+        color: #c2d2ce;
+        margin-top: 1;
+        margin-bottom: 1;
+    }
+    #open-cleaner {
+        width: 100%;
+        margin-top: 1;
+    }
+    #home-hint {
+        height: 2;
+        content-align: center middle;
+        color: #718780;
+        margin-top: 1;
+    }
+    """
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="home-shell"):
+            yield Static("MULTIBOX", id="home-brand")
+            yield Static("One toolbox. Your tools in one place.", id="home-tagline")
+            with Vertical(id="tool-card"):
+                yield Static("01  /  CLEANER", id="tool-name")
+                yield Static(
+                    "Find unnecessary files, review the results, and move selected items to Trash.",
+                    id="tool-description",
+                )
+                yield Button("OPEN CLEANER  →", id="open-cleaner", variant="success")
+            yield Static("More tools will appear here when they are ready.", id="home-hint")
+
+    def on_button_pressed(self, event: Button.Pressed):
+        if event.button.id == "open-cleaner":
+            self.dismiss("cleaner")
+
+
 class CleanerApp(App):
     BINDINGS = [("m", "show_context_menu", "File menu"), ("space", "toggle_current", "Select file")]
-    TITLE = "CLEANER TUI"
-    SUB_TITLE = "File management utility"
+    TITLE = "MULTIBOX"
+    SUB_TITLE = "Your tools in one place"
 
     CSS = """
     Screen { background: #10151c; }
@@ -286,7 +359,7 @@ class CleanerApp(App):
     def compose(self) -> ComposeResult:
         yield Header()
         with Vertical(id="top"):
-            yield Static("CLEANER TUI  /  FILE CLEANER")
+            yield Static("MULTIBOX  /  CLEANER")
             yield Static("SCAN MODE")
             yield Select(
                 [
@@ -317,6 +390,7 @@ class CleanerApp(App):
             with Horizontal(id="controls"):
                 yield Button("▶ SCAN", id="start", variant="success")
                 yield Button("■ STOP", id="stop", variant="error")
+                yield Button("⌂ HOME", id="home")
                 yield Button("⚙ MANAGEMENT", id="manage")
                 yield Button("⏻ EXIT", id="exit")
             with Horizontal(id="delete-controls"):
@@ -338,6 +412,7 @@ class CleanerApp(App):
         self.query_one("#stop").disabled = True
         self.query_one("#delete-selected").disabled = True
         self.query_one("#delete-all").disabled = True
+        self.push_screen(HomeScreen())
 
     def on_key(self, event):
         key = event.key
@@ -384,6 +459,8 @@ class CleanerApp(App):
             self.set_status("Stopping scan...")
         elif button == "manage":
             self.open_management()
+        elif button == "home":
+            self.push_screen(HomeScreen())
         elif button == "exit":
             if self.stop_event:
                 self.stop_event.set()
