@@ -403,7 +403,7 @@ class CleanerApp(App):
             yield Static("● READY", id="status")
             yield LoadingIndicator(id="loader")
             yield Static("Files: 0  |  Selected: 0  |  Size: 0 B", id="stats")
-            yield Static("↑ / ↓ Navigate  •  ENTER Activate  •  SPACE Select file  •  M File actions  •  ESC Home", id="keyboard-help")
+            yield Static("↑ / ↓ Navigate  •  ENTER Activate  •  SPACE Select file  •  ESC Home  •  M Optional file menu", id="keyboard-help")
         yield DataTable(id="files")
         yield Static("GITHUB UPDATE TEST", id="github-test")
         yield Footer()
