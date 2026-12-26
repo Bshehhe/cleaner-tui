@@ -267,6 +267,7 @@ class CleanerApp(App):
         margin: 0 1;
     }
     #loader { height: 1; }
+    #github-test { height: 1; color: #e5b85c; content-align: center middle; }
     """
 
     def __init__(self):
@@ -325,6 +326,7 @@ class CleanerApp(App):
             yield LoadingIndicator(id="loader")
             yield Static("Files: 0  |  Selected: 0  |  Size: 0 B", id="stats")
         yield DataTable(id="files")
+        yield Static("GITHUB UPDATE TEST", id="github-test")
         yield Footer()
 
     def on_mount(self):
