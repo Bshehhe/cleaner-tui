@@ -300,7 +300,10 @@ class HomeScreen(ModalScreen[str | None]):
                     id="tool-description",
                 )
                 yield Button("OPEN CLEANER  →", id="open-cleaner", variant="success")
-            yield Static("More tools will appear here when they are ready.", id="home-hint")
+            yield Static("↑ / ↓  Navigate     ENTER  Open Cleaner     ESC  Return", id="home-hint")
+
+    def on_mount(self):
+        self.query_one("#open-cleaner", Button).focus()
 
     def on_button_pressed(self, event: Button.Pressed):
         if event.button.id == "open-cleaner":
@@ -308,7 +311,7 @@ class HomeScreen(ModalScreen[str | None]):
 
 
 class CleanerApp(App):
-    BINDINGS = [("m", "show_context_menu", "File menu"), ("space", "toggle_current", "Select file")]
+    BINDINGS = [("m", "show_context_menu", "File menu"), ("space", "toggle_current", "Select file"), ("escape", "go_home", "Home")]
     TITLE = "MULTIBOX"
     SUB_TITLE = "Your tools in one place"
 
@@ -341,6 +344,7 @@ class CleanerApp(App):
     }
     #loader { height: 1; }
     #github-test { height: 1; color: #e5b85c; content-align: center middle; }
+    #keyboard-help { height: 1; color: #9aada8; padding: 0 1; }
     """
 
     def __init__(self):
@@ -399,6 +403,7 @@ class CleanerApp(App):
             yield Static("● READY", id="status")
             yield LoadingIndicator(id="loader")
             yield Static("Files: 0  |  Selected: 0  |  Size: 0 B", id="stats")
+            yield Static("↑ / ↓ Navigate  •  ENTER Activate  •  SPACE Select file  •  M File actions  •  ESC Home", id="keyboard-help")
         yield DataTable(id="files")
         yield Static("GITHUB UPDATE TEST", id="github-test")
         yield Footer()
@@ -449,6 +454,10 @@ class CleanerApp(App):
                 event.switch.value = self.safe_mode
                 return
             self.safe_mode = event.value
+
+    def action_go_home(self):
+        if not isinstance(self.screen, HomeScreen):
+            self.push_screen(HomeScreen())
 
     def on_button_pressed(self, event: Button.Pressed):
         button = event.button.id
